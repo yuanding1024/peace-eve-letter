@@ -569,15 +569,6 @@
       letter-spacing: .3em;
       color: #a2834f;
     }
-    .paper-title {
-      margin: 0;
-      font-family: var(--serif);
-      font-weight: 700;
-      font-size: clamp(22px, 4.2vmin, 31px);
-      letter-spacing: .1em;
-      color: var(--red);
-      text-shadow: 0 1px 0 rgba(255, 255, 255, .6);
-    }
     .paper-orn {
       display: flex;
       align-items: center;
@@ -596,40 +587,34 @@
     }
     .paper-orn::after { transform: scaleX(-1); }
 
-    .paper-body { margin-top: 10px; }
+    .paper-body { margin-top: 18px; }
     .paper-body p {
-      margin: 0 0 10px;
+      margin: 0;
       font-family: var(--hand);
-      font-size: clamp(14.5px, 1.75vh + .4vw, 17.5px);
-      line-height: 1.82;
-      text-align: justify;
-      text-justify: inter-ideograph;
+      text-align: center;
       color: var(--ink);
       letter-spacing: .02em;
     }
-    .paper-body p:not(.salute):not(.ps):not(.wish) { text-indent: 2em; }
     .paper-body .salute {
-      margin-bottom: 6px;
-      font-weight: 600;
-      color: #4a341f;
+      margin-bottom: 12px;
+      font-weight: 700;
+      font-size: clamp(17px, 2.4vmin, 21px);
+      line-height: 1.5;
+      letter-spacing: .08em;
+      color: #33261a;
     }
-    .paper-body .wish {
-      margin-top: 12px;
-      text-align: right;
+    .paper-body .greet {
+      margin: 0;
+      font-family: var(--serif);
+      font-weight: 800;
+      font-size: clamp(22px, 4.2vmin, 31px);
+      line-height: 1.55;
+      letter-spacing: .08em;
       color: var(--red);
-      font-size: clamp(16px, 2.2vmin, 20px);
-      letter-spacing: .06em;
-    }
-    .paper-body .ps {
-      margin: 12px 0 0;
-      padding-left: 1.1em;
-      border-left: 2px solid rgba(169, 29, 43, .25);
-      font-size: clamp(12.5px, 1.5vh + .3vw, 14px);
-      color: #8a6a45;
-      line-height: 1.7;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
     }
     .paper-sign {
-      margin: 4px 0 0;
+      margin: 16px 0 0;
       text-align: right;
       font-family: var(--hand);
       font-size: clamp(13.5px, 1.7vh + .3vw, 16px);
@@ -642,7 +627,7 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      margin-top: 14px;
+      margin-top: 18px;
     }
     .btn {
       display: inline-flex;
@@ -758,10 +743,11 @@
     @media (max-width: 480px) {
       .fly { width: min(84vw, 400px); }
       .stage { gap: clamp(26px, 5.5vh, 44px); }
-      .paper { padding: 26px 20px 20px; }
-      .paper-body p { margin-bottom: 9px; line-height: 1.76; }
-      .paper-body .wish { margin-top: 10px; }
-      .paper-actions { margin-top: 12px; gap: 10px; }
+      .paper { padding: 26px 20px 22px; }
+      .paper-body { margin-top: 14px; }
+      .paper-body .salute { margin-bottom: 10px; }
+      .paper-body .greet { font-size: clamp(23px, 6.2vw, 28px); }
+      .paper-actions { margin-top: 16px; gap: 10px; }
       .btn { padding: 10px 18px; }
     }
     @media (max-height: 560px) {
@@ -806,7 +792,7 @@
             <div class="env-letter" aria-hidden="true">
               <div class="env-letter-inner">
                 <span class="env-to">To</span>
-                <span class="env-name">亲爱的你</span>
+                <span class="env-name">小乐乐刘璐菲</span>
                 <span class="env-rule"></span>
                 <span class="env-mark">✦</span>
               </div>
@@ -849,21 +835,16 @@
       <svg class="flake bl" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/></svg>
       <svg class="flake br" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/></svg>
 
-      <article class="paper" id="paper" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+      <article class="paper" id="paper" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="letterHeading">
         <div class="paper-head">
           <p class="paper-date">2026 · 12 · 24 · 平安夜</p>
-          <h1 class="paper-title" id="letterTitle">致 亲爱的你</h1>
           <div class="paper-orn" aria-hidden="true">✦</div>
         </div>
 
         <!-- ✏️ 想改信的内容：直接改下面每一个 <p> 里的文字 -->
         <div class="paper-body">
-          <p class="salute">亲爱的你：</p>
-          <p>平安夜的雪落下来了，街角亮起暖黄的灯。忽然很想写一封信给你——不是群发的祝福，是只属于你的这一封。</p>
-          <p>这一年辛苦了吧。那些没说出口的委屈、悄悄扛过去的夜晚，都值得被温柔地接住。愿今晚的钟声，把疲惫留在旧岁，把好消息带到你身边。</p>
-          <p>愿你今夜有好梦，明早有热咖啡；愿你心里惦记的人，也正在惦记你；愿接下来的每一个冬天，你都不是一个人。</p>
-          <p class="wish">平安夜快乐。</p>
-          <p class="ps">P.S. 信里藏着一首歌，点下面的按钮听听看。</p>
+          <p class="salute">小乐乐刘璐菲：</p>
+          <p class="greet" id="letterHeading">平安夜快乐，岁岁安康</p>
         </div>
 
         <p class="paper-sign">—— 一直挂念你的我</p>
