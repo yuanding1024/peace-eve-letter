@@ -1,0 +1,1620 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06101f">
+  <meta name="description" content="平安夜来信：一封会飞来的信，点开信封、拆开火漆，读信、听一首八音盒里的圣诞歌。">
+  <title>平安夜 · 一封来信</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23a91d2b'/%3E%3Cg stroke='%23ffe8b6' stroke-width='3.2' stroke-linecap='round' fill='none'%3E%3Cpath d='M32 15v34M18 24l28 16M46 24 18 40'/%3E%3C/g%3E%3C/svg%3E">
+  <style>
+    /* ===================== 基础变量 ===================== */
+    :root {
+      --red: #a91d2b;
+      --red-deep: #7d101c;
+      --gold: #e2bd6f;
+      --gold-soft: #f4dfa8;
+      --ink: #3a2c1f;
+      --paper: #fbf2df;
+      --paper-hi: #fffaf0;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, "Times New Roman", serif;
+      --hand: "Kaiti SC", "STKaiti", "KaiTi", "FangSong", "Noto Serif SC", "Songti SC", serif;
+      --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+      /* 纸张颗粒（内联 SVG，离线可用） */
+      --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #030912;
+      color: #f4ead6;
+      font-family: var(--sans);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    [hidden] { display: none !important; }
+    button { font: inherit; }
+
+    /* ===================== 夜空背景 ===================== */
+    .sky {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(1100px 700px at 76% 10%, rgba(120, 170, 220, .22), transparent 62%),
+        radial-gradient(900px 640px at 12% 90%, rgba(255, 178, 100, .10), transparent 60%),
+        linear-gradient(180deg, #030912 0%, #071324 30%, #0b2037 58%, #113246 80%, #1b4350 100%);
+    }
+    .sky::after {
+      content: "";
+      position: absolute;
+      left: -10%;
+      right: -10%;
+      top: 42%;
+      height: 32%;
+      background: radial-gradient(ellipse at 50% 100%, rgba(90, 170, 190, .14), transparent 70%);
+      filter: blur(8px);
+      pointer-events: none;
+    }
+    .stars { position: absolute; inset: 0; }
+    .star {
+      position: absolute;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 6px rgba(255, 255, 255, .85);
+      animation: twinkle var(--tw, 4s) ease-in-out var(--td, 0s) infinite alternate;
+    }
+    @keyframes twinkle {
+      from { opacity: var(--lo, .15); transform: scale(.8); }
+      to   { opacity: var(--hi, .9);  transform: scale(1.1); }
+    }
+    .moon {
+      position: absolute;
+      top: 8.5%;
+      right: 10%;
+      width: clamp(68px, 8.6vw, 118px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 34%, #fffef4 0%, #f7f1d9 45%, #e6dcbb 100%);
+      box-shadow: 0 0 70px 18px rgba(255, 244, 205, .32), 0 0 160px 50px rgba(190, 215, 240, .12);
+    }
+    .moon::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 62% 58%, rgba(196, 186, 156, .30) 0 7%, transparent 8%),
+        radial-gradient(circle at 30% 66%, rgba(196, 186, 156, .24) 0 5%, transparent 6%),
+        radial-gradient(circle at 55% 24%, rgba(196, 186, 156, .20) 0 4%, transparent 5%);
+    }
+    .forest {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: clamp(210px, 44vh, 440px);
+      display: block;
+      pointer-events: none;
+    }
+
+    /* 雪（前后两层 Canvas） */
+    .snow {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+    .snow-back { z-index: 1; }
+    .snow-front { z-index: 30; }
+
+    /* ===================== 舞台 ===================== */
+    .stage {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(30px, 6.5vh, 58px);
+      padding: 4vh 16px;
+      transition: filter .6s ease, opacity .6s ease, transform .6s ease;
+    }
+    .stage.dimmed {
+      filter: blur(5px) brightness(.62);
+      opacity: .35;
+      transform: scale(.965);
+      pointer-events: none;
+    }
+    .glow {
+      position: absolute;
+      left: 50%;
+      top: 47%;
+      width: min(900px, 150vw);
+      height: min(620px, 92vw);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(closest-side, rgba(255, 196, 120, .20), rgba(255, 196, 120, .06) 55%, transparent 75%);
+      filter: blur(8px);
+      pointer-events: none;
+      opacity: 0;
+      animation: glowIn 1.4s ease 1.7s forwards, glowPulse 6s ease-in-out 3.1s infinite;
+    }
+    @keyframes glowIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes glowPulse { 0%, 100% { opacity: .9; } 50% { opacity: .62; } }
+
+    .fly {
+      position: relative;
+      z-index: 1;
+      width: min(78vw, 470px);
+      perspective: 1200px;
+      opacity: 0;
+      animation: envelopeFly 2.5s cubic-bezier(.25, .75, .25, 1) both;
+      will-change: transform, opacity;
+    }
+    @keyframes envelopeFly {
+      0%   { transform: translate3d(-95vw, 40vh, 0) rotate(-32deg) scale(.32); opacity: 0; }
+      12%  { opacity: 1; }
+      58%  { transform: translate3d(2.5vw, -2vh, 0) rotate(4deg) scale(1.04); opacity: 1; }
+      76%  { transform: translate3d(-1vw, .8vh, 0) rotate(-1.5deg) scale(.995); }
+      90%  { transform: translate3d(.4vw, -.3vh, 0) rotate(.5deg) scale(1.004); }
+      100% { transform: translate3d(0, 0, 0) rotate(0) scale(1); opacity: 1; }
+    }
+    .env-shadow {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: -12%;
+      height: 13%;
+      z-index: 0;
+      background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .58), transparent 70%);
+      filter: blur(8px);
+      animation: shadowBreathe 5.6s ease-in-out 2.6s infinite;
+    }
+    @keyframes shadowBreathe {
+      0%, 100% { transform: scaleX(1); opacity: .95; }
+      50% { transform: scaleX(.92); opacity: .7; }
+    }
+    .tilt {
+      transform: rotateX(calc(var(--rx, 0) * 1deg)) rotateY(calc(var(--ry, 0) * 1deg));
+      transition: transform .35s ease-out;
+    }
+    .float {
+      animation: floatY 5.6s ease-in-out 2.6s infinite;
+    }
+    @keyframes floatY {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(-.6deg); }
+    }
+
+    /* ===================== 信封 ===================== */
+    .envelope {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 47 / 30;
+      perspective: 900px;
+      cursor: pointer;
+      outline: none;
+    }
+    .envelope:focus-visible .env-back {
+      box-shadow: 0 0 0 3px rgba(231, 197, 107, .85), inset 0 10px 22px rgba(96, 64, 28, .22), inset 0 0 0 1px rgba(255, 255, 255, .35), 0 24px 50px rgba(0, 0, 0, .4);
+    }
+
+    .env-back {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: 4% / 6.4%;
+      background: linear-gradient(155deg, #f7ecd7 0%, #eedec0 48%, #e2cca7 78%, #d8bf98 100%);
+      box-shadow: inset 0 10px 22px rgba(96, 64, 28, .22), inset 0 0 0 1px rgba(255, 255, 255, .35), 0 24px 50px rgba(0, 0, 0, .4);
+    }
+    .env-back::before,
+    .env-flap::before,
+    .env-letter::before,
+    .env-front::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image: var(--grain);
+      background-size: 160px 160px;
+      opacity: .13;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+    .env-back::after {
+      content: "";
+      position: absolute;
+      inset: 4.5% 3.5%;
+      border: 1px solid rgba(160, 120, 60, .38);
+      border-radius: 2.5% / 4%;
+      pointer-events: none;
+    }
+
+    /* 信纸（信封里的预览） */
+    .env-letter {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 10%;
+      height: 86%;
+      z-index: 2;
+      border-radius: 2% / 3%;
+      background: linear-gradient(180deg, #fffaf0 0%, #f9f0dd 60%, #f2e4c9 100%);
+      box-shadow: 0 8px 18px rgba(60, 40, 15, .18), inset 0 0 0 1px rgba(160, 120, 70, .18);
+      overflow: hidden;
+      transition: transform 1s cubic-bezier(.2, .85, .25, 1.02);
+      will-change: transform;
+    }
+    .envelope.letter-up .env-letter { transform: translateY(-54%); }
+    .env-letter-inner {
+      position: relative;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding-top: 9%;
+    }
+    .env-to {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: clamp(9px, 1.55vmin, 12px);
+      letter-spacing: .3em;
+      color: rgba(143, 22, 34, .8);
+    }
+    .env-name {
+      margin-top: 2px;
+      font-family: var(--hand);
+      font-size: clamp(16px, 3vmin, 23px);
+      letter-spacing: .08em;
+      color: var(--red-deep);
+      line-height: 1.2;
+    }
+    .env-rule {
+      display: block;
+      width: 38%;
+      height: 1px;
+      margin-top: 7px;
+      background: linear-gradient(90deg, transparent, rgba(184, 134, 43, .85), transparent);
+    }
+    .env-mark {
+      margin-top: 6px;
+      font-size: clamp(9px, 1.6vmin, 12px);
+      color: rgba(184, 134, 43, .9);
+    }
+
+    /* 信封正面（带 V 形开口） */
+    .env-front {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      clip-path: polygon(0 0, 50% 43%, 100% 0, 100% 100%, 0 100%);
+      border-radius: 4% / 6.4%;
+      background: linear-gradient(168deg, #fdf6e6 0%, #f5e8cd 45%, #ecd9b6 76%, #e0c9a2 100%);
+      box-shadow: inset 0 -18px 30px rgba(110, 75, 35, .16), inset 0 0 0 1px rgba(255, 255, 255, .5);
+    }
+    .env-front .seam {
+      position: absolute;
+      bottom: 0;
+      width: 62%;
+      height: 1px;
+      opacity: .75;
+      pointer-events: none;
+    }
+    .seam-l {
+      left: 0;
+      transform-origin: 0 50%;
+      transform: rotate(-36.1deg);
+      background: linear-gradient(90deg, rgba(120, 85, 45, .05), rgba(120, 85, 45, .34));
+    }
+    .seam-r {
+      right: 0;
+      transform-origin: 100% 50%;
+      transform: rotate(36.1deg);
+      background: linear-gradient(270deg, rgba(120, 85, 45, .05), rgba(120, 85, 45, .34));
+    }
+    .front-brand {
+      position: absolute;
+      left: 50%;
+      bottom: 8.5%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: .9em;
+      white-space: nowrap;
+      font-family: var(--serif);
+      font-size: clamp(7.5px, 1.35vmin, 10px);
+      letter-spacing: .34em;
+      color: rgba(143, 22, 34, .62);
+    }
+    .front-brand i {
+      font-style: normal;
+      font-size: .9em;
+      color: rgba(184, 134, 43, .8);
+    }
+
+    /* 封口翻盖 */
+    .env-flap {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 57%;
+      z-index: 4;
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+      transform-origin: 50% 0;
+      border-radius: 4% 4% 0 0 / 8% 8% 0 0;
+      background: linear-gradient(180deg, #fbf3e2 0%, #f1e3c8 45%, #e4d0ac 82%, #d6bd94 100%);
+      box-shadow: inset 0 -10px 14px rgba(90, 60, 25, .12);
+      transition: transform .85s cubic-bezier(.55, -.28, .3, 1.3);
+      will-change: transform;
+    }
+    .env-flap::after {
+      content: "";
+      position: absolute;
+      left: 7%;
+      right: 7%;
+      top: 6%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(184, 134, 43, .5), transparent);
+    }
+    .envelope.flap-open .env-flap { transform: rotateX(180deg); }
+
+    /* 火漆封印 */
+    .env-seal {
+      position: absolute;
+      left: 50%;
+      top: 49%;
+      z-index: 5;
+      width: 17%;
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      border-radius: 48% 52% 51% 49% / 51% 49% 52% 48%;
+      background: radial-gradient(circle at 34% 28%, #e06767 0%, #b52836 38%, #8a1624 68%, #640d18 100%);
+      box-shadow: 0 6px 14px rgba(50, 5, 10, .45), inset 0 2px 3px rgba(255, 255, 255, .32), inset 0 -4px 8px rgba(0, 0, 0, .38), 0 0 0 2px rgba(255, 220, 160, .18);
+      display: grid;
+      place-items: center;
+      color: #ffe8b6;
+      transition: transform .4s cubic-bezier(.34, 1.56, .64, 1), opacity .35s ease;
+      pointer-events: none;
+    }
+    .env-seal:hover { transform: translate(-50%, -50%) scale(1.06) rotate(-3deg); }
+    .env-seal::before {
+      content: "";
+      position: absolute;
+      inset: 9%;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 225, 160, .42);
+    }
+    .env-seal::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, .38), transparent 42%);
+      mix-blend-mode: screen;
+    }
+    .env-seal svg {
+      position: relative;
+      width: 56%;
+      height: 56%;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35));
+    }
+    .envelope.seal-off .env-seal {
+      transform: translate(-50%, -50%) scale(.18) rotate(-45deg);
+      opacity: 0;
+    }
+
+    /* ===================== 提示语 ===================== */
+    .hint-wrap {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: center;
+      padding: 0 18px;
+      transition: opacity .45s ease;
+    }
+    .stage.dimmed .hint-wrap { opacity: 0; }
+    .hint {
+      margin: 0;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+      font-size: clamp(12px, 1.5vw, 14px);
+      letter-spacing: .24em;
+      line-height: 1.7;
+      color: rgba(255, 243, 220, .78);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, .6);
+      opacity: 0;
+      animation: hintIn 1.4s ease 2.45s both;
+    }
+    body.js .hint { display: flex; }
+    .hint i {
+      flex: none;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #f2d38a;
+      box-shadow: 0 0 10px rgba(242, 211, 138, .9);
+      animation: dotPulse 2.2s ease-in-out infinite;
+    }
+    @keyframes hintIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: .95; transform: none; }
+    }
+    @keyframes dotPulse {
+      0%, 100% { opacity: .35; transform: scale(.8); }
+      50% { opacity: 1; transform: scale(1.25); }
+    }
+
+    /* ===================== 展开的信 ===================== */
+    .letter-view {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(14px, 3vh, 28px) 14px;
+      perspective: 1500px;
+      background: radial-gradient(ellipse at 50% 45%, rgba(3, 8, 15, .32) 0%, rgba(2, 5, 10, .72) 100%);
+      opacity: 0;
+      transition: opacity .45s ease;
+    }
+    .letter-view.show { opacity: 1; }
+
+    .paper-wrap {
+      position: relative;
+      width: min(560px, 92vw);
+    }
+    .paper {
+      position: relative;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(160, 120, 60, .45) transparent;
+      padding: clamp(26px, 4vh, 40px) clamp(22px, 5vw, 48px) clamp(20px, 3.2vh, 28px);
+      color: var(--ink);
+      border: 1px solid rgba(169, 29, 43, .28);
+      border-radius: 10px;
+      background: linear-gradient(180deg, #fffaf0 0%, #fbf1dc 45%, #f4e6c8 100%);
+      box-shadow:
+        inset 0 0 0 5px #fbf2df,
+        inset 0 0 0 6px rgba(169, 29, 43, .18),
+        0 30px 80px rgba(0, 0, 0, .55);
+      transform: translateY(52px) rotateX(16deg) scale(.95);
+      opacity: 0;
+      transform-origin: 50% 85%;
+      transition: transform .65s cubic-bezier(.2, .8, .2, 1), opacity .5s ease;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .letter-view.show .paper {
+      transform: none;
+      opacity: 1;
+      transition-delay: .08s;
+    }
+    .paper::-webkit-scrollbar { width: 6px; }
+    .paper::-webkit-scrollbar-thumb { background: rgba(160, 120, 60, .4); border-radius: 6px; }
+    .paper::-webkit-scrollbar-track { background: transparent; }
+
+    /* 信纸颗粒覆盖层（不随滚动，只铺在可见纸面） */
+    .paper-grain {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: 10px;
+      background-image: var(--grain);
+      background-size: 160px 160px;
+      opacity: .10;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    /* 四角雪花 */
+    .flake {
+      position: absolute;
+      z-index: 2;
+      width: clamp(18px, 2.8vw, 26px);
+      height: auto;
+      color: rgba(169, 29, 43, .45);
+      pointer-events: none;
+    }
+    .flake.tl { top: 14px; left: 14px; }
+    .flake.tr { top: 14px; right: 14px; transform: rotate(90deg); }
+    .flake.bl { bottom: 14px; left: 14px; transform: rotate(-90deg); }
+    .flake.br { bottom: 14px; right: 14px; transform: rotate(180deg); }
+
+    .paper-close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 4;
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(169, 29, 43, .08);
+      color: rgba(143, 22, 34, .75);
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .2s ease, transform .2s ease, color .2s ease;
+    }
+    .paper-close:hover { background: rgba(169, 29, 43, .16); color: var(--red-deep); transform: rotate(90deg); }
+    .paper-close:focus-visible { outline: 2px solid #b8862b; outline-offset: 2px; }
+
+    .paper-head { text-align: center; }
+    .paper-date {
+      margin: 0 0 10px;
+      font-family: var(--serif);
+      font-size: clamp(10px, 1.4vmin, 11.5px);
+      letter-spacing: .3em;
+      color: #a2834f;
+    }
+    .paper-title {
+      margin: 0;
+      font-family: var(--serif);
+      font-weight: 700;
+      font-size: clamp(22px, 4.2vmin, 31px);
+      letter-spacing: .1em;
+      color: var(--red);
+      text-shadow: 0 1px 0 rgba(255, 255, 255, .6);
+    }
+    .paper-orn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin: 7px 0 0;
+      font-size: 11px;
+      color: #b8862b;
+    }
+    .paper-orn::before,
+    .paper-orn::after {
+      content: "";
+      width: 54px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(184, 134, 43, .65));
+    }
+    .paper-orn::after { transform: scaleX(-1); }
+
+    .paper-body { margin-top: 10px; }
+    .paper-body p {
+      margin: 0 0 10px;
+      font-family: var(--hand);
+      font-size: clamp(14.5px, 1.75vh + .4vw, 17.5px);
+      line-height: 1.82;
+      text-align: justify;
+      text-justify: inter-ideograph;
+      color: var(--ink);
+      letter-spacing: .02em;
+    }
+    .paper-body p:not(.salute):not(.ps):not(.wish) { text-indent: 2em; }
+    .paper-body .salute {
+      margin-bottom: 6px;
+      font-weight: 600;
+      color: #4a341f;
+    }
+    .paper-body .wish {
+      margin-top: 12px;
+      text-align: right;
+      color: var(--red);
+      font-size: clamp(16px, 2.2vmin, 20px);
+      letter-spacing: .06em;
+    }
+    .paper-body .ps {
+      margin: 12px 0 0;
+      padding-left: 1.1em;
+      border-left: 2px solid rgba(169, 29, 43, .25);
+      font-size: clamp(12.5px, 1.5vh + .3vw, 14px);
+      color: #8a6a45;
+      line-height: 1.7;
+    }
+    .paper-sign {
+      margin: 4px 0 0;
+      text-align: right;
+      font-family: var(--hand);
+      font-size: clamp(13.5px, 1.7vh + .3vw, 16px);
+      color: #6b4a2a;
+    }
+
+    .paper-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: var(--sans);
+      font-size: 14px;
+      letter-spacing: .06em;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: transform .2s ease, box-shadow .2s ease, background .2s ease, color .2s ease;
+    }
+    .btn:focus-visible { outline: 2px solid #e7c56b; outline-offset: 3px; }
+    .btn:active { transform: translateY(0) scale(.98); }
+    .btn-primary {
+      color: #fff7e6;
+      background: linear-gradient(160deg, #b52430, #8d1421);
+      border-color: rgba(231, 197, 107, .55);
+      box-shadow: 0 8px 20px rgba(141, 20, 33, .35), inset 0 1px 0 rgba(255, 255, 255, .22);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 26px rgba(141, 20, 33, .45), inset 0 1px 0 rgba(255, 255, 255, .25);
+    }
+    .btn-ghost {
+      color: var(--red);
+      background: transparent;
+      border-color: rgba(143, 22, 34, .35);
+    }
+    .btn-ghost:hover {
+      background: rgba(143, 22, 34, .06);
+      transform: translateY(-2px);
+    }
+    .eq {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      width: 14px;
+      height: 14px;
+    }
+    .eq i {
+      display: block;
+      flex: 1;
+      height: 5px;
+      border-radius: 2px;
+      background: currentColor;
+      opacity: .65;
+      transform-origin: 50% 100%;
+    }
+    .btn.is-playing .eq i { animation: eq 0.9s ease-in-out infinite alternate; }
+    .btn.is-playing .eq i:nth-child(1) { animation-delay: 0s; }
+    .btn.is-playing .eq i:nth-child(2) { animation-delay: .2s; }
+    .btn.is-playing .eq i:nth-child(3) { animation-delay: .42s; }
+    @keyframes eq {
+      from { height: 4px; opacity: .55; }
+      to   { height: 14px; opacity: 1; }
+    }
+
+    /* ===================== 粒子 & 预览模式 ===================== */
+    .fx {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    /* 没有脚本时（例如某些应用内预览）的提示；脚本正常运行后自动隐藏 */
+    .no-js-tip {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 60;
+      width: max-content;
+      max-width: min(92vw, 560px);
+      margin: 0;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(244, 223, 168, .35);
+      background: rgba(6, 14, 26, .84);
+      color: rgba(255, 243, 220, .92);
+      font-size: 12.5px;
+      line-height: 1.7;
+      letter-spacing: .04em;
+      text-align: center;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    body.js .no-js-tip { display: none; }
+    .spark {
+      position: fixed;
+      border-radius: 50%;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    body.preview .fly { animation: none; opacity: 1; transform: none; }
+    body.preview .float { animation: none; }
+    body.preview .env-shadow { animation: none; }
+    body.preview .glow { animation: none; opacity: 1; }
+    body.preview .hint { animation: none; opacity: .95; }
+    body.preview .star { animation: none; opacity: var(--hi, .7); }
+    body.preview .letter-view { transition: none; opacity: 1; }
+    body.preview .paper { transition: none; transform: none; opacity: 1; }
+
+    /* ===================== 响应式 & 减少动态 ===================== */
+    @media (max-width: 480px) {
+      .fly { width: min(84vw, 400px); }
+      .stage { gap: clamp(26px, 5.5vh, 44px); }
+      .paper { padding: 26px 20px 20px; }
+      .paper-body p { margin-bottom: 9px; line-height: 1.76; }
+      .paper-body .wish { margin-top: 10px; }
+      .paper-actions { margin-top: 12px; gap: 10px; }
+      .btn { padding: 10px 18px; }
+    }
+    @media (max-height: 560px) {
+      .stage { gap: 18px; }
+      .fly { width: min(58vh, 70vw, 420px); }
+      .moon { width: 56px; top: 5%; }
+      .forest { height: 34vh; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fly { animation-duration: .01s !important; }
+      .float, .env-shadow, .glow, .star, .hint, .eq i { animation: none !important; }
+      .hint { opacity: .95; }
+      .glow { opacity: 1; }
+      .env-flap, .env-letter, .env-seal, .paper, .letter-view, .stage { transition-duration: .01s !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============ 夜空：星星 + 月亮 + 雪林 ============ -->
+  <div class="sky" aria-hidden="true">
+    <div class="stars" id="stars"></div>
+    <div class="moon"></div>
+    <svg class="forest" id="forest" viewBox="0 0 1440 460" preserveAspectRatio="xMidYMax slice"></svg>
+  </div>
+  <canvas id="snowBack" class="snow snow-back" aria-hidden="true"></canvas>
+  <canvas id="snowFront" class="snow snow-front" aria-hidden="true"></canvas>
+
+  <!-- ============ 信封舞台 ============ -->
+  <main class="stage" id="stage">
+    <div class="glow" aria-hidden="true"></div>
+
+    <div class="fly" id="fly">
+      <div class="env-shadow" aria-hidden="true"></div>
+      <div class="tilt" id="tilt">
+        <div class="float">
+          <div class="envelope" id="envelope" role="button" tabindex="0"
+               aria-label="拆开这封平安夜来信" aria-expanded="false">
+            <div class="env-back" aria-hidden="true"></div>
+
+            <!-- 信封里露出的信纸预览（装饰） -->
+            <div class="env-letter" aria-hidden="true">
+              <div class="env-letter-inner">
+                <span class="env-to">To</span>
+                <span class="env-name">亲爱的你</span>
+                <span class="env-rule"></span>
+                <span class="env-mark">✦</span>
+              </div>
+            </div>
+
+            <!-- 信封正面 -->
+            <div class="env-front" aria-hidden="true">
+              <span class="seam seam-l"></span>
+              <span class="seam seam-r"></span>
+              <span class="front-brand"><i>✦</i> MERRY CHRISTMAS EVE <i>✦</i></span>
+            </div>
+
+            <!-- 封口 -->
+            <div class="env-flap" aria-hidden="true"></div>
+
+            <!-- 火漆封印（雪花） -->
+            <span class="env-seal" id="seal" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19"/>
+                <path d="M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/>
+                <path d="M12.2 18.8l-2-6M12.2 18.8l-6-2M35.8 18.8l2-6M35.8 18.8l6-2"/>
+                <path d="M12.2 29.2l-2 6M12.2 29.2l-6 2M35.8 29.2l2 6M35.8 29.2l6 2"/>
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hint-wrap">
+      <p class="hint"><i aria-hidden="true"></i>轻触信封 · 拆开你的平安夜来信</p>
+    </div>
+  </main>
+
+  <!-- ============ 展开的信 ============ -->
+  <div class="letter-view" id="letterView" hidden>
+    <div class="paper-wrap">
+      <!-- 四角雪花 -->
+      <svg class="flake tl" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/></svg>
+      <svg class="flake bl" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/></svg>
+      <svg class="flake br" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19M24 12.5l-4.6-4.6M24 12.5l4.6-4.6M24 35.5l-4.6 4.6M24 35.5l4.6 4.6"/></svg>
+
+      <article class="paper" id="paper" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+        <div class="paper-head">
+          <p class="paper-date">2026 · 12 · 24 · 平安夜</p>
+          <h1 class="paper-title" id="letterTitle">致 亲爱的你</h1>
+          <div class="paper-orn" aria-hidden="true">✦</div>
+        </div>
+
+        <!-- ✏️ 想改信的内容：直接改下面每一个 <p> 里的文字 -->
+        <div class="paper-body">
+          <p class="salute">亲爱的你：</p>
+          <p>平安夜的雪落下来了，街角亮起暖黄的灯。忽然很想写一封信给你——不是群发的祝福，是只属于你的这一封。</p>
+          <p>这一年辛苦了吧。那些没说出口的委屈、悄悄扛过去的夜晚，都值得被温柔地接住。愿今晚的钟声，把疲惫留在旧岁，把好消息带到你身边。</p>
+          <p>愿你今夜有好梦，明早有热咖啡；愿你心里惦记的人，也正在惦记你；愿接下来的每一个冬天，你都不是一个人。</p>
+          <p class="wish">平安夜快乐。</p>
+          <p class="ps">P.S. 信里藏着一首歌，点下面的按钮听听看。</p>
+        </div>
+
+        <p class="paper-sign">—— 一直挂念你的我</p>
+
+        <div class="paper-actions">
+          <button class="btn btn-primary" id="musicBtn" type="button" aria-pressed="false">
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="musicLabel">播放音乐</span>
+          </button>
+          <button class="btn btn-ghost" id="packBtn" type="button">重新封装</button>
+        </div>
+      </article>
+
+      <div class="paper-grain" aria-hidden="true"></div>
+      <button class="paper-close" id="closeBtn" type="button" aria-label="关信并重新封装">×</button>
+    </div>
+  </div>
+
+  <!-- 封蜡碎裂的金色粒子 -->
+  <div class="fx" id="fx" aria-hidden="true"></div>
+
+  <p class="no-js-tip">小提示：如果点击信封没有反应，说明当前预览没有运行脚本。请在浏览器里打开本页，或使用分享链接。</p>
+
+  <script>
+  (function () {
+    "use strict";
+    document.body.classList.add("js");
+
+    /* ========================================================
+       可改配置
+       - MUSIC_URL 留空：使用内置 Web Audio 八音盒版《Jingle Bells》
+       - MUSIC_URL 填地址（如 "jingle.mp3"）：播放你自己的音乐文件
+       ======================================================== */
+    const MUSIC_URL = "";
+
+    const $ = function (sel, root) { return (root || document).querySelector(sel); };
+    const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const timeScale = reduceMotion ? .12 : 1;
+
+    /* 定时器统一登记，便于关信时清理 */
+    const timers = [];
+    function later(fn, ms) {
+      const id = setTimeout(function () { fn(); }, ms * timeScale);
+      timers.push(id);
+      return id;
+    }
+    function clearTimers() {
+      while (timers.length) clearTimeout(timers.pop());
+    }
+
+    /* 确定性随机（森林/星星每次打开都一样） */
+    function mulberry32(a) {
+      return function () {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    /* ---------- DOM ---------- */
+    const body = document.body;
+    const stage = $("#stage");
+    const envelope = $("#envelope");
+    const letterView = $("#letterView");
+    const paper = $("#paper");
+    const fx = $("#fx");
+
+    /* ========================================================
+       夜空：星星 & 雪林
+       ======================================================== */
+    function buildStars() {
+      const host = $("#stars");
+      if (!host) return;
+      const rnd = mulberry32(20261224);
+      const n = Math.max(18, Math.min(96, Math.round(window.innerWidth * window.innerHeight / 15000)));
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < n; i++) {
+        const s = document.createElement("span");
+        s.className = "star";
+        const size = .8 + rnd() * 1.7;
+        s.style.cssText =
+          "left:" + (rnd() * 100).toFixed(2) + "%;" +
+          "top:" + (rnd() * 68).toFixed(2) + "%;" +
+          "width:" + size.toFixed(2) + "px;height:" + size.toFixed(2) + "px;" +
+          "--tw:" + (2.4 + rnd() * 3.4).toFixed(2) + "s;" +
+          "--td:" + (rnd() * 4).toFixed(2) + "s;" +
+          "--lo:" + (.12 + rnd() * .25).toFixed(2) + ";" +
+          "--hi:" + (.55 + rnd() * .45).toFixed(2) + ";";
+        frag.appendChild(s);
+      }
+      host.appendChild(frag);
+    }
+
+    function buildForest() {
+      const svg = $("#forest");
+      if (!svg) return;
+      const rnd = mulberry32(20261224);
+      let out =
+        "<defs>" +
+          "<linearGradient id='hillFar' x1='0' y1='0' x2='0' y2='1'>" +
+            "<stop offset='0' stop-color='#0e2338'/><stop offset='1' stop-color='#081726'/>" +
+          "</linearGradient>" +
+          "<linearGradient id='hillNear' x1='0' y1='0' x2='0' y2='1'>" +
+            "<stop offset='0' stop-color='#081622'/><stop offset='1' stop-color='#040c15'/>" +
+          "</linearGradient>" +
+          "<linearGradient id='snowDrift' x1='0' y1='0' x2='0' y2='1'>" +
+            "<stop offset='0' stop-color='#c7d9ea' stop-opacity='.26'/>" +
+            "<stop offset='1' stop-color='#dce9f5' stop-opacity='.8'/>" +
+          "</linearGradient>" +
+          "<g id='pine'>" +
+            "<path d='M0 -88 L26 -46 L12 -46 L36 -8 L16 -8 L42 34 L0 22 L-42 34 L-16 -8 L-36 -8 L-12 -46 L-26 -46 Z'/>" +
+            "<rect x='-5' y='18' width='10' height='26' rx='2'/>" +
+            "<path d='M0 -88 L20 -54 L5 -54 Z M0 -38 L30 0 L8 0 Z M0 6 L35 30 L6 22 Z' fill='#c9dcec' opacity='.22'/>" +
+          "</g>" +
+        "</defs>";
+
+      /* 远山 */
+      out += "<path d='M0 336 C170 304 320 352 520 330 C740 306 900 356 1120 326 C1280 304 1380 330 1440 316 L1440 460 L0 460 Z' fill='url(#hillFar)'/>";
+      /* 远树 */
+      for (let i = 0; i < 30; i++) {
+        const x = -20 + i * 50 + rnd() * 36;
+        const h = 66 + rnd() * 58;
+        out += "<use href='#pine' transform='translate(" + x.toFixed(0) + " 384) scale(" + (h / 132).toFixed(2) + ")' fill='#0d2236' opacity='" + (.55 + rnd() * .35).toFixed(2) + "'/>";
+      }
+      /* 近山 */
+      out += "<path d='M0 398 C200 370 360 414 580 396 C820 376 980 420 1220 392 C1340 378 1400 392 1440 386 L1440 460 L0 460 Z' fill='url(#hillNear)'/>";
+      /* 近树 */
+      for (let i = 0; i < 22; i++) {
+        const x = -30 + i * 70 + rnd() * 50;
+        const h = 140 + rnd() * 120;
+        out += "<use href='#pine' transform='translate(" + x.toFixed(0) + " 470) scale(" + (h / 132).toFixed(2) + ")' fill='#030c15' opacity='" + (.85 + rnd() * .15).toFixed(2) + "'/>";
+      }
+      /* 前景雪坡 */
+      out += "<path d='M0 446 C240 426 420 452 700 440 C960 430 1180 450 1440 436 L1440 460 L0 460 Z' fill='url(#snowDrift)'/>";
+      svg.innerHTML = out;
+    }
+
+    /* ========================================================
+       雪：前后两层 Canvas
+       ======================================================== */
+    function Snow(canvas, cfg) {
+      const ctx = canvas.getContext("2d");
+      let w = 0, h = 0, dpr = 1, flakes = [];
+
+      function spawn(init) {
+        const r = cfg.rMin + Math.random() * (cfg.rMax - cfg.rMin);
+        return {
+          x: Math.random() * w,
+          y: init ? Math.random() * h : -r * 2,
+          r: r,
+          sp: cfg.speedMin + Math.random() * (cfg.speedMax - cfg.speedMin),
+          op: cfg.opLo + Math.random() * (cfg.opHi - cfg.opLo),
+          ph: Math.random() * Math.PI * 2,
+          sw: .5 + Math.random() * .9
+        };
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const want = Math.max(6, Math.round(cfg.count(w, h) * (reduceMotion ? .35 : 1)));
+        if (flakes.length > want) flakes.length = want;
+        while (flakes.length < want) flakes.push(spawn(true));
+        for (let i = 0; i < flakes.length; i++) {
+          flakes[i].x = Math.min(w, flakes[i].x);
+          flakes[i].y = Math.min(h, flakes[i].y);
+        }
+      }
+
+      function update(dt, t) {
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          f.y += f.sp * dt;
+          f.x += Math.sin(t * .6 * f.sw + f.ph) * cfg.sway * dt;
+          if (f.y > h + f.r * 2) { f.y = -f.r * 2; f.x = Math.random() * w; }
+          if (f.x < -24) f.x = w + 24;
+          else if (f.x > w + 24) f.x = -24;
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        if (cfg.blur) {
+          ctx.shadowColor = "rgba(255,255,255,.8)";
+          ctx.shadowBlur = cfg.blur;
+        }
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          ctx.globalAlpha = f.op;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+      }
+
+      resize();
+      let rt = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(rt);
+        rt = setTimeout(resize, 160);
+      });
+
+      return { update: update, draw: draw };
+    }
+
+    function initSnow() {
+      const back = Snow($("#snowBack"), {
+        count: function (w, h) { return w * h / 9500; },
+        rMin: .7, rMax: 2.3, speedMin: 13, speedMax: 40, opLo: .2, opHi: .68, sway: 16, blur: 0
+      });
+      const front = Snow($("#snowFront"), {
+        count: function (w, h) { return Math.max(8, w * h / 62000); },
+        rMin: 2.4, rMax: 4.6, speedMin: 52, speedMax: 100, opLo: .3, opHi: .6, sway: 34, blur: 3
+      });
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(.05, (now - last) / 1000);
+        last = now;
+        const t = now / 1000;
+        if (!reduceMotion) { back.update(dt, t); front.update(dt, t); }
+        back.draw();
+        front.draw();
+        window.requestAnimationFrame(frame);
+      }
+      window.requestAnimationFrame(frame);
+    }
+
+    /* ========================================================
+       音效（封蜡、开信、封口）：很轻，失败静默
+       ======================================================== */
+    const sfx = (function () {
+      let ctx = null;
+      function ac() {
+        if (!ctx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          try { ctx = new Ctx(); } catch (e) { return null; }
+        }
+        if (ctx.state === "suspended") { ctx.resume().catch(function () {}); }
+        return ctx;
+      }
+      function noise(c, dur, f0, f1, peak, q) {
+        const len = Math.max(1, Math.floor(c.sampleRate * dur));
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        const flt = c.createBiquadFilter();
+        flt.type = "bandpass";
+        flt.Q.value = q || .8;
+        const t0 = c.currentTime;
+        flt.frequency.setValueAtTime(f0, t0);
+        flt.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+        const g = c.createGain();
+        g.gain.setValueAtTime(.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + dur * .25);
+        g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+        src.connect(flt).connect(g).connect(c.destination);
+        src.start(t0);
+        src.stop(t0 + dur + .05);
+      }
+      function ting(c, freq, at, dur, vol) {
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = "sine";
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(vol, at + .012);
+        g.gain.exponentialRampToValueAtTime(.0001, at + dur);
+        o.connect(g).connect(c.destination);
+        o.start(at);
+        o.stop(at + dur + .05);
+      }
+      return {
+        seal: function () {
+          try {
+            const c = ac(); if (!c) return;
+            const t = c.currentTime;
+            ting(c, 1568, t, .5, .045);
+            ting(c, 2093, t + .07, .45, .028);
+          } catch (e) {}
+        },
+        open: function () {
+          try {
+            const c = ac(); if (!c) return;
+            noise(c, .55, 520, 1500, .05, .7);
+          } catch (e) {}
+        },
+        close: function () {
+          try {
+            const c = ac(); if (!c) return;
+            noise(c, .45, 1400, 560, .045, .7);
+          } catch (e) {}
+        }
+      };
+    })();
+
+    /* ========================================================
+       音乐：内置八音盒《Jingle Bells》（可换 MUSIC_URL）
+       ======================================================== */
+    const music = (function () {
+      const btn = $("#musicBtn");
+      const label = $("#musicLabel");
+      const useSynth = !MUSIC_URL;
+
+      let playing = false;
+      let audio = null;
+      let audioFailed = false;
+
+      let actx = null;
+      let master = null;
+      let noiseBuf = null;
+      let loopState = null;
+
+      const BEAT = 60 / 108;
+      const NOTES = {
+        C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00,
+        C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00,
+        B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00,
+        A4: 440.00, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46,
+        G5: 783.99, A5: 880.00, B5: 987.77, C6: 1046.50
+      };
+
+      /* 传统曲调《Jingle Bells》：A B A B + 收尾 */
+      const A = [["E4",1],["E4",1],["E4",2], ["E4",1],["E4",1],["E4",2], ["E4",1],["G4",1],["C4",1],["D4",1], ["E4",4]];
+      const B = [["F4",1],["F4",1],["F4",1],["F4",1], ["F4",1],["E4",1],["E4",1],["E4",1], ["E4",1],["D4",1],["D4",1],["E4",1], ["D4",1],["G4",1],[null,1],["G4",1]];
+      const END = [["G4",1],["G4",1],["F4",1],["D4",1],["C4",4]];
+      const PROG = ["C","C","C","C","F","C","G","G","C","C","C","C","F","C","G","G","G","C"];
+      const CHORDS = {
+        C: { bass: "C2", root: "C3", fifth: "G3", third: "E4" },
+        F: { bass: "F2", root: "F3", fifth: "C4", third: "A3" },
+        G: { bass: "G2", root: "G3", fifth: "D4", third: "B3" }
+      };
+
+      function makeImpulse(ctx, seconds, decay) {
+        const rate = ctx.sampleRate;
+        const len = Math.floor(rate * seconds);
+        const buf = ctx.createBuffer(2, len, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+        return buf;
+      }
+      function makeNoise(ctx, seconds) {
+        const len = Math.floor(ctx.sampleRate * seconds);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        return buf;
+      }
+      function ensureSynth() {
+        if (actx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        actx = new Ctx();
+        master = actx.createGain();
+        master.gain.value = .85;
+        master.connect(actx.destination);
+        const conv = actx.createConvolver();
+        conv.buffer = makeImpulse(actx, 2.2, 2.4);
+        const wet = actx.createGain();
+        wet.gain.value = .28;
+        master.connect(conv);
+        conv.connect(wet);
+        wet.connect(actx.destination);
+        noiseBuf = makeNoise(actx, .6);
+      }
+
+      function buildSong() {
+        const melody = [].concat(A, B, A, B, END);
+        const events = [];
+        let beat = 0;
+        for (let i = 0; i < melody.length; i++) {
+          const name = melody[i][0], len = melody[i][1];
+          if (name) events.push({ beat: beat, dur: len * .94, freq: NOTES[name], voice: "box", vel: 1 });
+          beat += len;
+        }
+        for (let bar = 0; bar < PROG.length; bar++) {
+          const ch = CHORDS[PROG[bar]];
+          const b0 = bar * 4;
+          events.push({ beat: b0, dur: 1.6, freq: NOTES[ch.bass], voice: "bass", vel: .58 });
+          events.push({ beat: b0 + 2, dur: 1.6, freq: NOTES[ch.bass], voice: "bass", vel: .40 });
+          events.push({ beat: b0, dur: 4, freq: NOTES[ch.root], voice: "pad", vel: .8 });
+          events.push({ beat: b0, dur: 4, freq: NOTES[ch.fifth], voice: "pad", vel: .6 });
+          events.push({ beat: b0, dur: 4, freq: NOTES[ch.third], voice: "pad", vel: .45 });
+          events.push({ beat: b0 + 1, dur: .25, voice: "jingle", vel: .5 });
+          events.push({ beat: b0 + 3, dur: .25, voice: "jingle", vel: .42 });
+        }
+        events.sort(function (a, b) { return a.beat - b.beat; });
+        return { events: events, totalBeats: beat };
+      }
+
+      function playBox(e, at) {
+        const o1 = actx.createOscillator(), o2 = actx.createOscillator();
+        const g = actx.createGain(), g2 = actx.createGain();
+        o1.type = "sine";
+        o1.frequency.value = e.freq;
+        o2.type = "triangle";
+        o2.frequency.value = e.freq * 2.003;
+        const peak = .15 * e.vel;
+        g.gain.setValueAtTime(.0001, at);
+        g.gain.linearRampToValueAtTime(peak, at + .008);
+        g.gain.exponentialRampToValueAtTime(peak * .45, at + .18);
+        g.gain.exponentialRampToValueAtTime(.0001, at + Math.min(2.2, Math.max(.55, e.dur * BEAT) * 1.6));
+        g2.gain.setValueAtTime(0, at);
+        g2.gain.linearRampToValueAtTime(.35, at + .004);
+        g2.gain.exponentialRampToValueAtTime(.0001, at + .22);
+        o1.connect(g);
+        o2.connect(g2);
+        g2.connect(g);
+        g.connect(master);
+        o1.start(at); o2.start(at);
+        o1.stop(at + 2.6); o2.stop(at + 2.6);
+      }
+
+      function playPad(e, at) {
+        const dur = e.dur * BEAT;
+        const o1 = actx.createOscillator(), o2 = actx.createOscillator();
+        const g = actx.createGain();
+        o1.type = "sine"; o1.frequency.value = e.freq;
+        o2.type = "triangle"; o2.frequency.value = e.freq * 1.004;
+        const peak = .028 * e.vel;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(peak, at + .7);
+        g.gain.setValueAtTime(peak, at + Math.max(.8, dur - .2));
+        g.gain.linearRampToValueAtTime(0, at + dur + .7);
+        o1.connect(g); o2.connect(g); g.connect(master);
+        o1.start(at); o2.start(at);
+        o1.stop(at + dur + .8); o2.stop(at + dur + .8);
+      }
+
+      function playBass(e, at) {
+        const o = actx.createOscillator();
+        const f = actx.createBiquadFilter();
+        const g = actx.createGain();
+        o.type = "triangle";
+        o.frequency.value = e.freq;
+        f.type = "lowpass";
+        f.frequency.value = 420;
+        const peak = .12 * e.vel;
+        g.gain.setValueAtTime(.0001, at);
+        g.gain.linearRampToValueAtTime(peak, at + .02);
+        g.gain.exponentialRampToValueAtTime(.0001, at + 1.4);
+        o.connect(f); f.connect(g); g.connect(master);
+        o.start(at); o.stop(at + 1.5);
+      }
+
+      function playJingle(e, at) {
+        const src = actx.createBufferSource();
+        src.buffer = noiseBuf;
+        const hp = actx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 4200;
+        const bp = actx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 6800;
+        bp.Q.value = 1.1;
+        const g = actx.createGain();
+        const peak = .03 * e.vel;
+        g.gain.setValueAtTime(.0001, at);
+        g.gain.linearRampToValueAtTime(peak, at + .005);
+        g.gain.exponentialRampToValueAtTime(.0001, at + .16);
+        src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(master);
+        src.start(at); src.stop(at + .3);
+      }
+
+      function scheduleEvent(e, at) {
+        if (e.voice === "box") playBox(e, at);
+        else if (e.voice === "pad") playPad(e, at);
+        else if (e.voice === "bass") playBass(e, at);
+        else if (e.voice === "jingle") playJingle(e, at);
+      }
+
+      function tick() {
+        if (!loopState || !actx) return;
+        const horizon = actx.currentTime + 1.0;
+        let guard = 0;
+        while (guard++ < 400) {
+          if (loopState.next >= loopState.events.length) {
+            loopState.startAt += loopState.totalBeats * BEAT;
+            loopState.next = 0;
+          }
+          const e = loopState.events[loopState.next];
+          const at = loopState.startAt + e.beat * BEAT;
+          if (at > horizon) break;
+          if (at >= actx.currentTime - .08) scheduleEvent(e, at);
+          loopState.next++;
+        }
+      }
+
+      async function startSynth() {
+        ensureSynth();
+        if (actx.state === "suspended") await actx.resume();
+        const song = buildSong();
+        loopState = {
+          events: song.events,
+          totalBeats: song.totalBeats,
+          startAt: actx.currentTime + .25,
+          next: 0
+        };
+        if (loopState.timer) clearInterval(loopState.timer);
+        loopState.timer = setInterval(tick, 80);
+        tick();
+      }
+
+      function sync() {
+        btn.classList.toggle("is-playing", playing);
+        btn.setAttribute("aria-pressed", playing ? "true" : "false");
+        label.textContent = playing ? "暂停音乐" : "播放音乐";
+      }
+
+      async function toggle() {
+        if (useSynth) {
+          try {
+            if (!actx) {
+              playing = true;
+              await startSynth();
+            } else if (playing) {
+              playing = false;
+              await actx.suspend();
+            } else {
+              playing = true;
+              await actx.resume();
+            }
+          } catch (e) {
+            playing = false;
+          }
+          sync();
+          return;
+        }
+
+        /* 自定义音乐文件 */
+        if (audioFailed) return;
+        if (!audio) {
+          audio = new Audio(MUSIC_URL);
+          audio.loop = true;
+          audio.preload = "auto";
+          audio.addEventListener("error", function () {
+            audioFailed = true;
+            playing = false;
+            sync();
+            label.textContent = "音乐加载失败";
+          });
+        }
+        if (audio.paused) {
+          try { await audio.play(); playing = true; }
+          catch (e) { playing = false; }
+        } else {
+          audio.pause();
+          playing = false;
+        }
+        sync();
+      }
+
+      btn.addEventListener("click", toggle);
+      return { toggle: toggle };
+    })();
+
+    /* ========================================================
+       信封开合
+       ======================================================== */
+    let busy = false;
+    let opened = false;
+
+    function burstSeal() {
+      if (reduceMotion) return;
+      const seal = $("#seal");
+      const r = seal.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const colors = ["#f4d98a", "#fff6dc", "#e05a5a", "#ffd166", "#f7e7bd"];
+      for (let i = 0; i < 18; i++) {
+        const s = document.createElement("span");
+        s.className = "spark";
+        const size = 3 + Math.random() * 6;
+        s.style.cssText =
+          "left:" + cx + "px;top:" + cy + "px;width:" + size + "px;height:" + size + "px;" +
+          "background:" + colors[i % colors.length] +
+          ";box-shadow:0 0 10px rgba(255,220,140,.85);";
+        fx.appendChild(s);
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 34 + Math.random() * 92;
+        const dx = Math.cos(ang) * dist;
+        const dy = Math.sin(ang) * dist - 18;
+        const rot = (Math.random() * 2 - 1) * 220;
+        if (s.animate) {
+          const anim = s.animate([
+            { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1 },
+            { transform: "translate(calc(-50% + " + dx.toFixed(1) + "px), calc(-50% + " + dy.toFixed(1) + "px)) scale(.15) rotate(" + rot.toFixed(0) + "deg)", opacity: 0 }
+          ], { duration: 620 + Math.random() * 520, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+          anim.onfinish = function () { s.remove(); };
+        } else {
+          s.style.transform = "translate(-50%,-50%)";
+          s.style.transition = "opacity .8s ease";
+          s.style.opacity = "0";
+          setTimeout(function () { s.remove(); }, 900);
+        }
+      }
+    }
+
+    function showLetter() {
+      letterView.hidden = false;
+      stage.classList.add("dimmed");
+      /* 强制回流后再加 show，保证入场过渡触发 */
+      void letterView.offsetWidth;
+      letterView.classList.add("show");
+      later(function () { paper.focus({ preventScroll: true }); }, 260);
+    }
+
+    function openEnvelope() {
+      if (busy || opened) return;
+      busy = true;
+      opened = true;
+      envelope.setAttribute("aria-expanded", "true");
+      envelope.classList.add("seal-off");
+      burstSeal();
+      sfx.seal();
+      later(function () { sfx.open(); }, 220);
+      later(function () { envelope.classList.add("flap-open"); }, 260);
+      later(function () { envelope.classList.add("letter-up"); }, 1010);
+      later(function () {
+        showLetter();
+        busy = false;
+      }, 1980);
+    }
+
+    function closeLetter() {
+      if (busy || !opened) return;
+      busy = true;
+      clearTimers();
+      sfx.close();
+      letterView.classList.remove("show");
+      envelope.classList.remove("letter-up");
+
+      later(function () { stage.classList.remove("dimmed"); }, 500);
+      later(function () {
+        letterView.hidden = true;
+        envelope.classList.remove("flap-open");
+      }, 800);
+      later(function () {
+        envelope.classList.remove("seal-off");
+      }, 1700);
+      later(function () {
+        busy = false;
+        opened = false;
+        envelope.setAttribute("aria-expanded", "false");
+        envelope.focus({ preventScroll: true });
+      }, 1800);
+    }
+
+    envelope.addEventListener("click", openEnvelope);
+    envelope.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        openEnvelope();
+      }
+    });
+    letterView.addEventListener("click", function (e) {
+      if (e.target === letterView) closeLetter();
+    });
+    $("#closeBtn").addEventListener("click", closeLetter);
+    $("#packBtn").addEventListener("click", closeLetter);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && opened && !letterView.hidden) {
+        e.preventDefault();
+        closeLetter();
+      }
+    });
+
+    /* 焦点陷阱：信展开时 Tab 只在信内循环 */
+    letterView.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab") return;
+      const focusables = Array.prototype.slice.call(
+        letterView.querySelectorAll("button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])")
+      ).filter(function (el) { return el.offsetParent !== null; });
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || document.activeElement === paper) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+
+    /* ========================================================
+       信封随鼠标轻微倾斜（桌面端）
+       ======================================================== */
+    function initTilt() {
+      if (reduceMotion) return;
+      if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
+      const tilt = $("#tilt");
+      let trx = 0, trY = 0, crx = 0, cry = 0, raf = null;
+      function step() {
+        raf = null;
+        cry += (trY - cry) * .12;
+        crx += (trx - crx) * .12;
+        tilt.style.setProperty("--ry", cry.toFixed(2));
+        tilt.style.setProperty("--rx", crx.toFixed(2));
+        if (Math.abs(trY - cry) > .05 || Math.abs(trx - crx) > .05) {
+          raf = window.requestAnimationFrame(step);
+        }
+      }
+      window.addEventListener("pointermove", function (e) {
+        if (e.pointerType === "touch") return;
+        trY = (e.clientX / window.innerWidth - .5) * 9;
+        trx = -(e.clientY / window.innerHeight - .5) * 7;
+        if (!raf) raf = window.requestAnimationFrame(step);
+      }, { passive: true });
+    }
+
+    /* ========================================================
+       启动
+       ======================================================== */
+    buildStars();
+    buildForest();
+    initSnow();
+    initTilt();
+
+    /* 预览模式：?preview=envelope（入场后定格）/ ?preview=letter（直接展信） */
+    (function initPreview() {
+      const preview = new URLSearchParams(window.location.search).get("preview");
+      if (!preview) return;
+      body.classList.add("preview");
+      if (preview === "letter") {
+        envelope.classList.add("seal-off", "flap-open", "letter-up");
+        envelope.setAttribute("aria-expanded", "true");
+        opened = true;
+        letterView.hidden = false;
+        stage.classList.add("dimmed");
+        void letterView.offsetWidth;
+        letterView.classList.add("show");
+      }
+    })();
+  })();
+  </script>
+</body>
+</html>
