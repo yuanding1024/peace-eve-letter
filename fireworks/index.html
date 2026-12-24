@@ -1,0 +1,2591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8ed8ae">
+  <meta name="description" content="一颗粉色苹果在绿色纸纹背景里停留，镜头推近，苹果梗根部炸成一场彩色的烟花。">
+  <title>平安夜 · 苹果烟花</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 20c-6-7-22-6-24 8-2 13 8 26 17 26 3 0 5-2 7-2s4 2 7 2c9 0 19-13 17-26-2-14-18-15-24-8Z' fill='%23fb8f8d'/%3E%3Cpath d='M32 21c0-7 2-11 6-14' fill='none' stroke='%23965b35' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --cream: #fff8e7;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #8ed8ae;
+    }
+
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #8ed8ae;
+    }
+
+    body.done #stage { cursor: pointer; }
+
+    #replay {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      z-index: 5;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.48);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      color: var(--cream);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      cursor: pointer;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.9s ease, transform 0.9s ease, background 0.25s ease;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 24px rgba(150, 50, 70, 0.14);
+    }
+
+    #replay.show {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    #replay:hover { background: rgba(255, 255, 255, 0.28); }
+    #replay:active { transform: translateY(0) scale(0.96); }
+    #replay:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 3px; }
+
+    #replay svg {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 auto;
+    }
+
+    /* ?t=6.5 冻结取帧时，让按钮淡入直接到位 */
+    body.freeze #replay { transition: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="stage" role="img"
+    aria-label="绿色纸纹和星星背景里飞进来一颗粉色苹果，镜头推近到苹果梗周围，苹果梗根部亮起，炸开成漫天彩色的烟花光带和四角星。"></canvas>
+
+  <button id="replay" type="button" aria-label="再放一次烟花">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>再放一次</span>
+  </button>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ------------------------------------------------------------------ *
+     *  平安夜 · 苹果烟花（视频参考版）
+     *  画面全部由 Canvas 2D 现场绘制，音乐由 WebAudio 现场合成，
+     *  没有外部图片、字体、音频或库。
+     *
+     *  时间轴（秒）：
+     *    0.04  苹果从右下角飞入，落到绿色背景中央（像参考视频开头）
+     *    1.02  苹果停稳，只有很轻的呼吸和星星闪烁
+     *    1.68  镜头开始推近苹果，苹果梗根部越来越亮
+     *    2.20  背景开始从绿色让位给粉色
+     *    2.28  苹果梗根部炸开；苹果本体融进背景，彩带烟花持续喷涌
+     *    5.20  右下角出现“再放一次”小按钮
+     *
+     *  想调节奏改 TL；想改文案或配色看 buildSprite / paintBackground / COLORS。
+     * ------------------------------------------------------------------ */
+
+    const TL = {
+      flyStart: 0.04,
+      flyEnd: 1.02,
+      zoomStart: 1.68,
+      zoomEnd: 2.26,
+      burst: 2.28,
+      fadeStart: 2.24,
+      fadeEnd: 2.32,
+      bgStart: 2.20,
+      bgEnd: 2.30,
+      chargeStart: 1.42,
+      replay: 5.20
+    };
+
+    const TAU = Math.PI * 2;
+    const ZOOM = 2.56;            // 镜头推近倍数
+    const BASE_Y0 = 0.365;        // 开场苹果梗根部的屏幕高度
+    const BASE_Y1 = 0.39;         // 烟花中心的屏幕高度
+
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+    const easeInOutCubic = t => {
+      t = clamp(t);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+    const easeOutCubic = t => { t = clamp(t); return 1 - Math.pow(1 - t, 3); };
+    const easeInCubic = t => { t = clamp(t); return t * t * t; };
+    const easeOutBack = t => {
+      t = clamp(t);
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    };
+    const rgba = (c, a) => `rgba(${c},${a})`;
+    const pick = (rnd, arr) => arr[Math.floor(rnd() * arr.length) % arr.length];
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const COLORS = {
+      star:   ['255,255,250', '255,252,236', '255,244,200', '255,228,160', '255,224,202'],
+      ember:  ['255,244,200', '255,226,150', '255,196,154', '255,255,245', '160,229,235', '170,190,255'],
+      rayWarm: ['255,235,170', '255,248,220', '255,225,150', '255,205,140', '255,252,240', '255,184,140'],
+      rayColor: ['116,224,236', '136,172,255', '152,156,255', '255,132,170', '255,106,148', '255,214,130', '150,235,200', '255,158,194'],
+      flow:   ['255,236,170', '255,248,220', '150,229,235', '160,185,255', '255,150,180', '255,252,235', '255,205,140', '190,245,210'],
+      dust:   ['255,244,200', '255,225,165', '255,250,245', '180,235,240'],
+      soft:   ['255,210,150', '150,220,230', '160,185,255', '255,150,180', '255,222,170', '190,235,210']
+    };
+
+    // 炸开时从苹果梗里跟着光带流出来的五处签名：
+    // 前四处各自落在一条带状烟花上并与烟花方向对齐；Lùù<Few0i 保持原来的位置不动。
+    const SIGNATURE = {
+      color: '255,238,140',            // 与烟花光带一致的明黄色
+      lines: [
+        {
+          chars: Array.from('llf'),
+          style: 'italic 600',
+          family: 'Georgia, "Times New Roman", "Songti SC", serif',
+          size: 1.00, gap: 0.46,
+          angleDeg: 198, radius: 0.51, aligned: true,
+          start: 0.16, stagger: 0.12, dur: 1.20,
+          rot0: [-0.45, 0.24, 0.48]
+        },
+        {
+          chars: Array.from('LLF'),
+          style: 'italic 600',
+          family: 'Georgia, "Times New Roman", "Songti SC", serif',
+          size: 0.90, gap: 0.34,
+          angleDeg: 342, radius: 0.48, aligned: true,
+          start: 0.30, stagger: 0.12, dur: 1.18,
+          rot0: [-0.45, 0.24, 0.48]
+        },
+        {
+          chars: Array.from('小乐乐'),
+          style: '600',
+          family: '"STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "SimSun", serif',
+          size: 0.68, gap: 0.26,
+          angleDeg: 133, radius: 0.52, aligned: true, glow: true,
+          start: 0.48, stagger: 0.10, dur: 1.15,
+          rot0: [-0.32, 0.22, 0.36]
+        },
+        {
+          chars: Array.from('小乐乐'),
+          style: '600',
+          family: '"STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "SimSun", serif',
+          size: 0.68, gap: 0.26,
+          angleDeg: 47, radius: 0.50, aligned: true, glow: true,
+          start: 0.64, stagger: 0.10, dur: 1.15,
+          rot0: [-0.30, 0.20, 0.34]
+        },
+        {
+          chars: Array.from('Lùù\u003cFew0i'),
+          style: 'italic 600',
+          family: 'Georgia, "Times New Roman", serif',
+          size: 0.58, gap: 0.10,
+          x: 0.45, y: 0.85, legacyBase: true,
+          start: 0.82, stagger: 0.062, dur: 1.00,
+          rot0: [0.30, -0.24, 0.26, -0.30, 0.22, -0.20, 0.24, -0.22, 0.28]
+        }
+      ]
+    };
+
+    /* ----------------------------- 基础环境 ----------------------------- */
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const replayEl = document.getElementById('replay');
+    const params = new URLSearchParams(location.search);
+    const freezeParam = params.has('t') ? parseFloat(params.get('t')) : NaN;
+    const isFreeze = Number.isFinite(freezeParam);
+    const freezeT = isFreeze ? Math.max(0, freezeParam) : null;
+    const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    const SPR = 1024;                       // 苹果贴图分辨率
+    const AR = 330;                         // 贴图内苹果半径
+    const SP = { x: 512, y: 535 };          // 贴图内苹果圆心
+
+    let W = 0, H = 0, DPR = 1, CX = 0, CY = 0;
+    let R0 = 110, R1 = 280;                 // 开场 / 推近后的苹果半径
+    let yBase0 = 0, yBase1 = 0;
+    let E1 = { x: 0, y: 0 };                // 烟花最终中心 = 苹果梗根部
+    let NOISE = null;
+    let SPRITE = null;
+    let BG_GREEN = null;
+    let BG_PINK = null;
+    let BG_STARS = [];
+    let state = null;
+    let uiReplay = false;
+    let lastNow = 0;
+
+    /* ----------------------------- 工具绘制 ----------------------------- */
+
+    function fillStar(g, x, y, size, rot = 0, waist = 0.12) {
+      if (size <= 0.05) return;
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.beginPath();
+      g.moveTo(0, -size);
+      g.quadraticCurveTo(size * waist, -size * waist, size, 0);
+      g.quadraticCurveTo(size * waist, size * waist, 0, size);
+      g.quadraticCurveTo(-size * waist, size * waist, -size, 0);
+      g.quadraticCurveTo(-size * waist, -size * waist, 0, -size);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+
+    function sparkle(g, x, y, size, alpha, color, rot = 0, glow = 0) {
+      if (alpha <= 0.003 || size <= 0.05) return;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      if (glow > 0) {
+        const gr = g.createRadialGradient(x, y, 0, x, y, size * 2.8);
+        gr.addColorStop(0, rgba(color, 0.24 * alpha * glow));
+        gr.addColorStop(1, rgba(color, 0));
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(x, y, size * 2.8, 0, TAU);
+        g.fill();
+      }
+      g.globalAlpha = clamp(alpha);
+      g.fillStyle = `rgb(${color})`;
+      fillStar(g, x, y, size, rot, 0.115);
+      g.restore();
+    }
+
+    /* ----------------------------- 布局与静态素材 ----------------------------- */
+
+    function layout() {
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
+      DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+
+      // 按参考视频 1080×1444 的比例取景；横屏时稍微放大一点开场苹果
+      let u = Math.min(W / 1080, H / 1444);
+      if (W / H > 1.15) u *= 1.35;
+      R0 = Math.max(70, 280 * u);
+      R1 = R0 * ZOOM;
+      CX = W / 2;
+      CY = H / 2;
+      yBase0 = H * BASE_Y0;
+      yBase1 = H * BASE_Y1;
+      E1 = { x: CX, y: yBase1 };
+    }
+
+    function buildNoise() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 192;
+      const g = c.getContext('2d');
+      const img = g.createImageData(192, 192);
+      const d = img.data;
+      const rnd = mulberry32(11235813);
+      for (let i = 0; i < d.length; i += 4) {
+        const v = rnd() < 0.5 ? 16 : 255;
+        d[i] = v;
+        d[i + 1] = v;
+        d[i + 2] = v;
+        d[i + 3] = Math.floor(rnd() * rnd() * 62);
+      }
+      g.putImageData(img, 0, 0);
+      NOISE = c;
+    }
+
+    function applePath(g, r) {
+      g.beginPath();
+      g.moveTo(0, -0.79 * r);
+      g.bezierCurveTo(-0.16 * r, -0.885 * r, -0.44 * r, -0.885 * r, -0.66 * r, -0.76 * r);
+      g.bezierCurveTo(-0.92 * r, -0.61 * r, -1.03 * r, -0.24 * r, -1.0 * r, 0.06 * r);
+      g.bezierCurveTo(-0.97 * r, 0.46 * r, -0.70 * r, 0.86 * r, -0.36 * r, 0.88 * r);
+      g.bezierCurveTo(-0.16 * r, 0.895 * r, -0.02 * r, 0.895 * r, 0, 0.895 * r);
+      g.bezierCurveTo(0.02 * r, 0.895 * r, 0.16 * r, 0.895 * r, 0.36 * r, 0.88 * r);
+      g.bezierCurveTo(0.70 * r, 0.86 * r, 0.97 * r, 0.46 * r, 1.0 * r, 0.06 * r);
+      g.bezierCurveTo(1.03 * r, -0.24 * r, 0.92 * r, -0.61 * r, 0.66 * r, -0.76 * r);
+      g.bezierCurveTo(0.44 * r, -0.885 * r, 0.16 * r, -0.885 * r, 0, -0.79 * r);
+      g.closePath();
+    }
+
+    function buildSprite() {
+      const c = document.createElement('canvas');
+      c.width = c.height = SPR;
+      const g = c.getContext('2d');
+      const r = AR;
+      const rnd = mulberry32(90125);
+
+      // 1. 外层柔光（水彩纸边缘的晕）
+      g.save();
+      g.translate(SP.x, SP.y);
+      applePath(g, r);
+      g.fillStyle = 'rgba(255,140,150,0.28)';
+      g.shadowColor = 'rgba(255,128,142,0.9)';
+      g.shadowBlur = 44;
+      g.fill();
+      g.restore();
+
+      // 2. 苹果本体底色
+      g.save();
+      g.translate(SP.x, SP.y);
+      applePath(g, r);
+      g.clip();
+
+      const base = g.createRadialGradient(-0.22 * r, -0.28 * r, 0.04 * r, 0.02 * r, 0.06 * r, 1.12 * r);
+      base.addColorStop(0, '#ffc09e');
+      base.addColorStop(0.16, '#ffa39b');
+      base.addColorStop(0.36, '#ff9098');
+      base.addColorStop(0.62, '#fd8292');
+      base.addColorStop(0.84, '#f87287');
+      base.addColorStop(1, '#ea607e');
+      g.fillStyle = base;
+      g.fillRect(-1.3 * r, -1.3 * r, 2.6 * r, 2.6 * r);
+
+      // 两侧压暗，底部压深
+      const side = g.createLinearGradient(-r, 0, r, 0);
+      side.addColorStop(0, 'rgba(218,78,104,0.28)');
+      side.addColorStop(0.17, 'rgba(255,185,170,0.05)');
+      side.addColorStop(0.5, 'rgba(255,255,255,0)');
+      side.addColorStop(0.83, 'rgba(255,200,180,0.05)');
+      side.addColorStop(1, 'rgba(220,84,110,0.22)');
+      g.fillStyle = side;
+      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+
+      const bottom = g.createRadialGradient(0, 0.08 * r, 0.18 * r, 0, 0.18 * r, 1.18 * r);
+      bottom.addColorStop(0, 'rgba(255,255,255,0)');
+      bottom.addColorStop(0.7, 'rgba(224,84,112,0.10)');
+      bottom.addColorStop(1, 'rgba(205,62,102,0.30)');
+      g.fillStyle = bottom;
+      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+
+      // 水彩晕染块
+      for (let i = 0; i < 26; i++) {
+        const x = (rnd() * 2 - 1) * 0.84 * r;
+        const y = (rnd() * 2 - 1) * 0.80 * r;
+        const rad = (0.07 + rnd() * 0.27) * r;
+        const light = rnd() < 0.55;
+        const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+        if (light) {
+          gr.addColorStop(0, `rgba(255,238,214,${0.025 + rnd() * 0.055})`);
+          gr.addColorStop(1, 'rgba(255,228,208,0)');
+        } else {
+          gr.addColorStop(0, `rgba(220,80,108,${0.035 + rnd() * 0.06})`);
+          gr.addColorStop(1, 'rgba(220,80,108,0)');
+        }
+        g.fillStyle = gr;
+        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+
+      // 纵向水彩笔触（参考视频的苹果表面有往下刷的纹理）
+      g.lineCap = 'round';
+      for (let i = 0; i < 28; i++) {
+        const x0 = (-0.85 + rnd() * 1.7) * r;
+        const y0 = (-0.82 + rnd() * 0.25) * r;
+        const y1 = (0.45 + rnd() * 0.47) * r;
+        const bend = (rnd() - 0.5) * 0.3 * r;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.bezierCurveTo(x0 + bend, y0 + (y1 - y0) * 0.35, x0 - bend * 0.8, y0 + (y1 - y0) * 0.7, x0 + bend * 0.3, y1);
+        g.strokeStyle = rnd() < 0.55
+          ? `rgba(255,232,220,${0.018 + rnd() * 0.036})`
+          : `rgba(214,72,100,${0.018 + rnd() * 0.04})`;
+        g.lineWidth = (0.010 + rnd() * 0.045) * r;
+        g.stroke();
+      }
+
+      // 左上大块暖色高光 + 小高光
+      g.save();
+      g.translate(-0.40 * r, -0.16 * r);
+      g.scale(1.04, 1.4);
+      const hg = g.createRadialGradient(0, 0, 0, 0, 0, 0.36 * r);
+      hg.addColorStop(0, 'rgba(255,222,184,0.58)');
+      hg.addColorStop(0.45, 'rgba(255,204,168,0.25)');
+      hg.addColorStop(1, 'rgba(255,195,165,0)');
+      g.fillStyle = hg;
+      g.beginPath();
+      g.arc(0, 0, 0.36 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      g.save();
+      g.translate(-0.16 * r, 0.03 * r);
+      g.scale(0.9, 1.35);
+      const hg2 = g.createRadialGradient(0, 0, 0, 0, 0, 0.16 * r);
+      hg2.addColorStop(0, 'rgba(255,242,220,0.36)');
+      hg2.addColorStop(0.5, 'rgba(255,222,200,0.14)');
+      hg2.addColorStop(1, 'rgba(255,220,205,0)');
+      g.fillStyle = hg2;
+      g.beginPath();
+      g.arc(0, 0, 0.16 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 右侧一块很淡的反光
+      g.save();
+      g.translate(0.46 * r, 0.02 * r);
+      g.scale(0.8, 1.3);
+      const hg3 = g.createRadialGradient(0, 0, 0, 0, 0, 0.22 * r);
+      hg3.addColorStop(0, 'rgba(255,235,215,0.18)');
+      hg3.addColorStop(1, 'rgba(255,225,205,0)');
+      g.fillStyle = hg3;
+      g.beginPath();
+      g.arc(0, 0, 0.22 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 苹果顶部：梗窝外围的暖橙色环境光
+      g.save();
+      g.translate(0, -0.655 * r);
+      g.scale(1.66, 0.58);
+      const halo = g.createRadialGradient(0, 0, 0, 0, 0, 0.38 * r);
+      halo.addColorStop(0, 'rgba(255,194,104,0.80)');
+      halo.addColorStop(0.44, 'rgba(255,172,108,0.64)');
+      halo.addColorStop(0.80, 'rgba(255,156,122,0.25)');
+      halo.addColorStop(1, 'rgba(255,150,130,0)');
+      g.fillStyle = halo;
+      g.beginPath();
+      g.arc(0, 0, 0.38 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 苹果梗根部真正凹下去的窝：一个被左上方柔光照亮的椭圆浅碗
+      g.save();
+      g.translate(-0.024 * r, -0.528 * r);
+      g.rotate(-0.025);
+
+      // 碗内主光影（椭圆渐变）：右下被暖金光照亮，往左上渐暗并柔和融进苹果皮
+      g.save();
+      g.scale(1.0, 0.46);
+      let bowl = g.createRadialGradient(0.05 * r, 0.035 * r, 0.012 * r, 0.01 * r, 0.02 * r, 0.235 * r);
+      bowl.addColorStop(0, 'rgba(255,226,156,0.92)');
+      bowl.addColorStop(0.34, 'rgba(255,190,116,0.70)');
+      bowl.addColorStop(0.64, 'rgba(224,132,84,0.34)');
+      bowl.addColorStop(0.88, 'rgba(164,74,48,0.10)');
+      bowl.addColorStop(1, 'rgba(140,58,42,0)');
+      g.fillStyle = bowl;
+      g.beginPath();
+      g.arc(0, 0, 0.235 * r, 0, TAU);
+      g.fill();
+
+      let inner = g.createRadialGradient(-0.08 * r, -0.04 * r, 0.008 * r, -0.075 * r, -0.03 * r, 0.195 * r);
+      inner.addColorStop(0, 'rgba(72,27,24,0.48)');
+      inner.addColorStop(0.45, 'rgba(86,34,26,0.20)');
+      inner.addColorStop(1, 'rgba(80,30,24,0)');
+      g.fillStyle = inner;
+      g.beginPath();
+      g.arc(0, 0, 0.20 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 上缘内壁的暗弧（只在左上到右上，末端淡出）
+      let lipDark = g.createLinearGradient(-0.28 * r, -0.10 * r, 0.26 * r, -0.04 * r);
+      lipDark.addColorStop(0, 'rgba(80,28,24,0)');
+      lipDark.addColorStop(0.42, 'rgba(82,28,24,0.26)');
+      lipDark.addColorStop(0.72, 'rgba(94,36,28,0.15)');
+      lipDark.addColorStop(1, 'rgba(94,36,28,0)');
+      g.strokeStyle = lipDark;
+      g.lineWidth = 0.016 * r;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.ellipse(0, 0, 0.195 * r, 0.088 * r, 0, Math.PI * 1.22, Math.PI * 1.72);
+      g.stroke();
+
+      // 下缘内壁被光打亮的一道高光弧
+      let lip = g.createLinearGradient(-0.28 * r, 0.08 * r, 0.26 * r, 0.08 * r);
+      lip.addColorStop(0, 'rgba(255,238,194,0)');
+      lip.addColorStop(0.35, 'rgba(255,232,178,0.18)');
+      lip.addColorStop(0.68, 'rgba(255,248,218,0.40)');
+      lip.addColorStop(1, 'rgba(255,238,194,0)');
+      g.strokeStyle = lip;
+      g.lineWidth = 0.020 * r;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.ellipse(0, 0, 0.188 * r, 0.084 * r, 0, Math.PI * 0.20, Math.PI * 0.68);
+      g.stroke();
+      g.restore();
+
+      // 梗插进去的那一个小深窝
+      g.save();
+      g.translate(-0.03 * r, -0.502 * r);
+      g.scale(1.32, 0.72);
+      const hole = g.createRadialGradient(0, 0, 0, 0, 0, 0.088 * r);
+      hole.addColorStop(0, 'rgba(62,24,22,0.92)');
+      hole.addColorStop(0.55, 'rgba(100,42,33,0.60)');
+      hole.addColorStop(1, 'rgba(158,78,48,0)');
+      g.fillStyle = hole;
+      g.beginPath();
+      g.arc(0, 0, 0.088 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 苹果梗落在窝里的接触阴影（光从左上来，影子往右下压）
+      g.save();
+      g.translate(0.034 * r, -0.476 * r);
+      g.scale(1.45, 0.66);
+      const contact = g.createRadialGradient(0, 0, 0, 0, 0, 0.115 * r);
+      contact.addColorStop(0, 'rgba(72,27,25,0.48)');
+      contact.addColorStop(0.55, 'rgba(84,34,28,0.20)');
+      contact.addColorStop(1, 'rgba(84,34,28,0)');
+      g.fillStyle = contact;
+      g.beginPath();
+      g.arc(0, 0, 0.115 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 苹果底部边缘一点点偏冷的淡紫 / 淡蓝晕（参考视频里的水彩边）
+      g.save();
+      g.translate(0, 0.88 * r);
+      g.scale(1.48, 0.22);
+      const fringe = g.createRadialGradient(0, 0, 0, 0, 0, 0.32 * r);
+      fringe.addColorStop(0, 'rgba(192,166,232,0.62)');
+      fringe.addColorStop(0.55, 'rgba(160,190,230,0.24)');
+      fringe.addColorStop(1, 'rgba(150,200,225,0)');
+      g.fillStyle = fringe;
+      g.beginPath();
+      g.arc(0, 0, 0.32 * r, 0, TAU);
+      g.fill();
+      g.restore();
+
+      // 苹果皮上的细颗粒
+      g.save();
+      g.scale(0.62, 0.62);
+      g.globalAlpha = 0.46;
+      g.fillStyle = g.createPattern(NOISE, 'repeat');
+      g.fillRect(-r * 2.2, -r * 2.2, r * 4.4, r * 4.4);
+      g.restore();
+
+      // 苹果表面自带的四角星（白 / 淡黄）
+      const skinStars = [
+        [-0.376, -0.586, 0.048, 0.00, '255,252,238'],
+        [-0.110, -0.440, 0.017, 0.00, '255,244,200'],
+        [ 0.148, -0.559, 0.023, 0.00, '255,252,238'],
+        [ 0.500, -0.450, 0.058, 0.08, '255,252,238'],
+        [ 0.820, -0.210, 0.022, 0.00, '255,244,200'],
+        [-0.455, -0.207, 0.034, 0.00, '255,252,238'],
+        [-0.205, -0.070, 0.014, 0.00, '255,252,238'],
+        [ 0.307, -0.110, 0.031, 0.00, '255,252,238'],
+        [ 0.655,  0.086, 0.016, 0.08, '255,244,200'],
+        [-0.430,  0.345, 0.033, 0.00, '255,252,238'],
+        [-0.370,  0.570, 0.036, 0.00, '255,252,238'],
+        [ 0.070,  0.680, 0.046, 0.00, '255,252,238'],
+        [-0.190,  0.840, 0.018, 0.00, '255,244,200'],
+        [ 0.230,  0.380, 0.014, 0.00, '255,252,238'],
+        [ 0.430,  0.200, 0.012, 0.00, '255,252,238']
+      ];
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      for (const s of skinStars) {
+        const sx = s[0] * r, sy = s[1] * r, ss = s[2] * r * 1.28, col = s[4];
+        const sg = g.createRadialGradient(sx, sy, 0, sx, sy, ss * 2.3);
+        sg.addColorStop(0, rgba(col, 0.20));
+        sg.addColorStop(0.45, rgba(col, 0.06));
+        sg.addColorStop(1, rgba(col, 0));
+        g.fillStyle = sg;
+        g.fillRect(sx - ss * 2.3, sy - ss * 2.3, ss * 4.6, ss * 4.6);
+        g.fillStyle = rgba(col, 0.97);
+        fillStar(g, sx, sy, ss, s[3], 0.125);
+      }
+      g.restore();
+
+      g.restore(); // clip
+
+      // 一层很淡的颗粒罩在整体上，让边缘也带纸感
+      g.save();
+      g.globalAlpha = 0.26;
+      g.fillStyle = g.createPattern(NOISE, 'repeat');
+      g.beginPath();
+      g.arc(SP.x, SP.y, r * 1.1, 0, TAU);
+      g.clip();
+      g.fillRect(SP.x - r * 1.3, SP.y - r * 1.3, r * 2.6, r * 2.6);
+      g.restore();
+
+      return c;
+    }
+
+    function paintBackground(kind) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(W * DPR));
+      c.height = Math.max(1, Math.round(H * DPR));
+      const g = c.getContext('2d', { alpha: false });
+      g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const rnd = mulberry32(kind === 'green' ? 13579 : 24680);
+
+      if (kind === 'green') {
+        const base = g.createLinearGradient(0, 0, 0, H);
+        base.addColorStop(0, '#a9e8ad');
+        base.addColorStop(0.3, '#95dbab');
+        base.addColorStop(0.58, '#77c7a7');
+        base.addColorStop(0.8, '#60b8a8');
+        base.addColorStop(1, '#4faba2');
+        g.fillStyle = base;
+        g.fillRect(0, 0, W, H);
+
+        let gr = g.createRadialGradient(W * 0.5, -H * 0.05, 0, W * 0.5, -H * 0.05, H * 0.56);
+        gr.addColorStop(0, 'rgba(196,246,206,0.50)');
+        gr.addColorStop(0.55, 'rgba(160,230,190,0.16)');
+        gr.addColorStop(1, 'rgba(150,225,185,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.08, H * 0.08, 0, W * 0.08, H * 0.08, H * 0.46);
+        gr.addColorStop(0, 'rgba(176,232,178,0.28)');
+        gr.addColorStop(1, 'rgba(170,232,178,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.04, H * 0.92, 0, W * 0.04, H * 0.92, H * 0.56);
+        gr.addColorStop(0, 'rgba(38,136,148,0.16)');
+        gr.addColorStop(1, 'rgba(38,136,148,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.96, H * 0.9, 0, W * 0.96, H * 0.9, H * 0.5);
+        gr.addColorStop(0, 'rgba(38,150,105,0.36)');
+        gr.addColorStop(1, 'rgba(34,132,118,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.94, H * 0.54, 0, W * 0.94, H * 0.54, H * 0.36);
+        gr.addColorStop(0, 'rgba(130,215,170,0.22)');
+        gr.addColorStop(1, 'rgba(130,215,170,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 1.0, H * 0.06, 0, W * 1.0, H * 0.06, H * 0.42);
+        gr.addColorStop(0, 'rgba(56,172,124,0.36)');
+        gr.addColorStop(1, 'rgba(56,172,124,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+      } else {
+        const base = g.createLinearGradient(0, 0, 0, H);
+        base.addColorStop(0, '#fd9ea6');
+        base.addColorStop(0.35, '#fc94a0');
+        base.addColorStop(0.7, '#fb8c9b');
+        base.addColorStop(1, '#fa8296');
+        g.fillStyle = base;
+        g.fillRect(0, 0, W, H);
+
+        let gr = g.createRadialGradient(E1.x, E1.y, 0, E1.x, E1.y, Math.max(W, H) * 0.50);
+        gr.addColorStop(0, 'rgba(255,206,150,0.28)');
+        gr.addColorStop(0.34, 'rgba(255,178,142,0.14)');
+        gr.addColorStop(1, 'rgba(255,155,140,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.5, -H * 0.1, 0, W * 0.5, -H * 0.1, H * 0.64);
+        gr.addColorStop(0, 'rgba(255,198,150,0.20)');
+        gr.addColorStop(1, 'rgba(255,198,150,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.02, H * 0.5, 0, W * 0.02, H * 0.5, H * 0.55);
+        gr.addColorStop(0, 'rgba(255,160,138,0.14)');
+        gr.addColorStop(1, 'rgba(255,160,138,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+
+        gr = g.createRadialGradient(W * 0.18, H * 0.99, 0, W * 0.18, H * 0.99, H * 0.56);
+        gr.addColorStop(0, 'rgba(224,88,116,0.18)');
+        gr.addColorStop(1, 'rgba(224,88,116,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+      }
+
+      // 大块水彩斑驳
+      for (let i = 0; i < 34; i++) {
+        const x = rnd() * W;
+        const y = rnd() * H;
+        const rad = Math.min(W, H) * (0.10 + rnd() * 0.32);
+        const light = rnd() < 0.5;
+        const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+        if (kind === 'green') {
+          gr.addColorStop(0, light
+            ? `rgba(222,250,220,${0.03 + rnd() * 0.04})`
+            : `rgba(38,122,122,${0.025 + rnd() * 0.035})`);
+          gr.addColorStop(1, 'rgba(100,180,150,0)');
+        } else {
+          gr.addColorStop(0, light
+            ? `rgba(255,230,200,${0.03 + rnd() * 0.04})`
+            : `rgba(205,92,116,${0.012 + rnd() * 0.02})`);
+          gr.addColorStop(1, 'rgba(245,130,140,0)');
+        }
+        g.fillStyle = gr;
+        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+
+      // 纸纹颗粒
+      g.save();
+      g.globalAlpha = kind === 'green' ? 0.66 : 0.46;
+      g.fillStyle = g.createPattern(NOISE, 'repeat');
+      g.fillRect(0, 0, W, H);
+      g.restore();
+
+      // 粗一点的纤维点
+      const fibers = Math.round(W * H / 8000);
+      for (let i = 0; i < fibers; i++) {
+        const x = rnd() * W;
+        const y = rnd() * H;
+        const fw = 0.8 + rnd() * 1.4;
+        const fh = 1 + rnd() * 4;
+        g.fillStyle = rnd() < 0.52
+          ? `rgba(255,255,255,${0.035 + rnd() * 0.05})`
+          : `rgba(15,60,45,${0.018 + rnd() * 0.025})`;
+        g.fillRect(x, y, fw, fh);
+      }
+
+      // 轻微暗角
+      const vg = g.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.42, W * 0.5, H * 0.48, Math.hypot(W, H) * 0.63);
+      if (kind === 'green') {
+        vg.addColorStop(0, 'rgba(20,95,85,0)');
+        vg.addColorStop(0.72, 'rgba(20,95,85,0.04)');
+        vg.addColorStop(1, 'rgba(18,82,78,0.13)');
+      } else {
+        vg.addColorStop(0, 'rgba(160,50,70,0)');
+        vg.addColorStop(0.72, 'rgba(160,50,70,0.03)');
+        vg.addColorStop(1, 'rgba(150,45,70,0.08)');
+      }
+      g.fillStyle = vg;
+      g.fillRect(0, 0, W, H);
+
+      return c;
+    }
+
+    function buildBackgrounds() {
+      BG_GREEN = paintBackground('green');
+      BG_PINK = paintBackground('pink');
+    }
+
+    function buildBgStars() {
+      const rnd = mulberry32(20261224);
+      const list = [];
+      const sScale = Math.max(0.8, Math.min(1.8, W / 432));
+      const count = Math.max(20, Math.min(52, Math.round(W * H / 10000)));
+      for (let i = 0; i < count; i++) {
+        const big = rnd() < 0.40;
+        list.push({
+          kind: 'star',
+          x: rnd() * W,
+          y: rnd() * H,
+          size: big ? (6.6 + rnd() * 7.2) * sScale : (3 + rnd() * 3.8) * sScale,
+          alpha: 0.52 + rnd() * 0.45,
+          speed: 0.45 + rnd() * 1.6,
+          phase: rnd() * TAU,
+          rot: rnd() < 0.28 ? (rnd() - 0.5) * 0.9 : 0,
+          color: rnd() < 0.40 ? '255,225,140' : '255,252,238',
+          glow: big ? 0.5 + rnd() * 0.45 : 0,
+          ampX: (rnd() - 0.5) * 9 * sScale,
+          ampY: (rnd() - 0.5) * 9 * sScale
+        });
+      }
+      const dots = Math.round(18 + (W * H) / 55000);
+      for (let i = 0; i < dots; i++) {
+        list.push({
+          kind: 'dot',
+          x: rnd() * W,
+          y: rnd() * H,
+          size: 0.8 + rnd() * 1.7,
+          alpha: 0.16 + rnd() * 0.36,
+          speed: 0.45 + rnd() * 1.3,
+          phase: rnd() * TAU,
+          color: rnd() < 0.25 ? '255,232,165' : '255,250,235',
+          ampX: (rnd() - 0.5) * 5 * sScale,
+          ampY: (rnd() - 0.5) * 5 * sScale
+        });
+      }
+      BG_STARS = list;
+    }
+
+    /* ----------------------------- 苹果 / 镜头 ----------------------------- */
+
+    function sceneState(t) {
+      if (t < TL.flyStart) {
+        return { R: R0, sb: { x: CX, y: yBase0 }, ang: 0, alpha: 0 };
+      }
+      if (t < TL.flyEnd) {
+        const p = clamp((t - TL.flyStart) / (TL.flyEnd - TL.flyStart));
+        const e = easeInOutCubic(p);
+        const sx = CX + W * 0.56, sy = yBase0 + H * 0.36;
+        return {
+          R: lerp(R0 * 1.28, R0, e),
+          sb: { x: lerp(sx, CX, e), y: lerp(sy, yBase0, e) },
+          ang: lerp(0.16, 0, e),
+          alpha: smooth(clamp((t - TL.flyStart) / 0.22))
+        };
+      }
+      if (t < TL.zoomStart) {
+        return {
+          R: R0,
+          sb: { x: CX, y: yBase0 + Math.sin(t * 1.55) * R0 * 0.006 },
+          ang: 0,
+          alpha: 1
+        };
+      }
+      if (t < TL.zoomEnd) {
+        const p = clamp((t - TL.zoomStart) / (TL.zoomEnd - TL.zoomStart));
+        return {
+          R: R0 * Math.pow(ZOOM, easeInCubic(p)),
+          sb: { x: CX, y: lerp(yBase0, yBase1, smooth(p)) },
+          ang: 0,
+          alpha: 1
+        };
+      }
+      return { R: R1, sb: { x: E1.x, y: E1.y }, ang: 0, alpha: 1 };
+    }
+
+    function appleCenter(s) {
+      const bx = -0.03 * s.R, by = -0.50 * s.R;
+      const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+      return {
+        x: s.sb.x - (bx * ca - by * sa),
+        y: s.sb.y - (bx * sa + by * ca)
+      };
+    }
+
+    function bodyAlpha(t) {
+      const s = sceneState(t);
+      let a = s.alpha;
+      if (t >= TL.fadeStart) a *= 1 - smooth(clamp((t - TL.fadeStart) / (TL.fadeEnd - TL.fadeStart)));
+      return a;
+    }
+
+    function drawApple(t) {
+      const alpha = bodyAlpha(t);
+      if (alpha <= 0.002) return;
+      const s = sceneState(t);
+      const A = appleCenter(s);
+      const k = s.R / AR;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(A.x, A.y);
+      ctx.rotate(s.ang);
+      ctx.scale(k, k);
+      ctx.drawImage(SPRITE, -SP.x, -SP.y, SPR, SPR);
+      ctx.restore();
+    }
+
+    function drawStem(t) {
+      const s = sceneState(t);
+      if (s.alpha <= 0.002) return;
+      const R = s.R;
+      const lit = smooth(clamp((t - TL.burst + 0.02) / 0.30)); // 炸开后苹果梗被烟花的光打亮
+      const P0 = [0, 0];
+      const P1 = [0.22 * R, -0.15 * R];
+      const P2 = [0.19 * R, -0.36 * R];
+      const P3 = [-0.02 * R, -0.47 * R];
+
+      function bez(tt) {
+        const u = 1 - tt;
+        return [
+          u * u * u * P0[0] + 3 * u * u * tt * P1[0] + 3 * u * tt * tt * P2[0] + tt * tt * tt * P3[0],
+          u * u * u * P0[1] + 3 * u * u * tt * P1[1] + 3 * u * tt * tt * P2[1] + tt * tt * tt * P3[1]
+        ];
+      }
+      function tangent(tt) {
+        const u = 1 - tt;
+        const x = 3 * u * u * (P1[0] - P0[0]) + 6 * u * tt * (P2[0] - P1[0]) + 3 * tt * tt * (P3[0] - P2[0]);
+        const y = 3 * u * u * (P1[1] - P0[1]) + 6 * u * tt * (P2[1] - P1[1]) + 3 * tt * tt * (P3[1] - P2[1]);
+        const l = Math.hypot(x, y) || 1;
+        return [x / l, y / l];
+      }
+      function halfWidth(tt) {
+        // 参考视频里梗是“上头粗、下面细”的：切口那头最粗，靠近梗窝的根部收细
+        const bump = 0.0016 * R * Math.sin(Math.PI * 3 * tt) * Math.exp(-Math.pow((tt - 0.42) / 0.18, 2));
+        return R * (0.024 + 0.010 * tt + 0.006 * Math.pow(tt, 3) + 0.002 * Math.sin(Math.PI * tt)) + bump;
+      }
+      const N = 34;
+      const cs = [], ns = [], ws = [];
+      for (let i = 0; i <= N; i++) {
+        const tt = i / N;
+        const p = bez(tt);
+        const q = tangent(tt);
+        // 从根部往上看时，+normal 指向梗的左侧（受光的一侧）
+        cs.push(p);
+        ns.push([q[1], -q[0]]);
+        ws.push(halfWidth(tt));
+      }
+      function bodyPath(shiftX = 0, shiftY = 0) {
+        ctx.beginPath();
+        for (let i = 0; i <= N; i++) {
+          const x = cs[i][0] + ns[i][0] * ws[i] + shiftX;
+          const y = cs[i][1] + ns[i][1] * ws[i] + shiftY;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        for (let i = N; i >= 0; i--) {
+          ctx.lineTo(cs[i][0] - ns[i][0] * ws[i] + shiftX, cs[i][1] - ns[i][1] * ws[i] + shiftY);
+        }
+        ctx.closePath();
+      }
+      function traceOffset(offset, t0, t1, step = 24) {
+        ctx.beginPath();
+        for (let i = 0; i <= step; i++) {
+          const tt = t0 + (t1 - t0) * (i / step);
+          const p = bez(tt);
+          const q = tangent(tt);
+          const nx = q[1], ny = -q[0];
+          const w = halfWidth(tt) * offset;
+          const x = p[0] + nx * w, y = p[1] + ny * w;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+      }
+
+      ctx.save();
+      ctx.globalAlpha = s.alpha;
+      ctx.translate(s.sb.x, s.sb.y);
+      ctx.rotate(s.ang);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 1) 苹果梗根部的一小团接触阴影（柔边，不再投出一整根“影子梗”）
+      if (lit < 0.98) {
+        ctx.save();
+        ctx.translate(R * 0.026, R * 0.020);
+        ctx.scale(1.45, 0.62);
+        const contact = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.085);
+        contact.addColorStop(0, `rgba(56,24,16,${0.36 * (1 - lit)})`);
+        contact.addColorStop(0.58, `rgba(56,24,16,${0.13 * (1 - lit)})`);
+        contact.addColorStop(1, 'rgba(56,24,16,0)');
+        ctx.fillStyle = contact;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 0.085, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 2) 梗身：整个宽度上从左到右的明暗
+      const bodyGrad = ctx.createLinearGradient(-0.11 * R, -0.02 * R, 0.27 * R, -0.24 * R);
+      bodyGrad.addColorStop(0, '#e2b07c');
+      bodyGrad.addColorStop(0.16, '#cd9664');
+      bodyGrad.addColorStop(0.42, '#b47a4d');
+      bodyGrad.addColorStop(0.68, '#9a633c');
+      bodyGrad.addColorStop(0.88, '#835030');
+      bodyGrad.addColorStop(1, '#734324');
+      // 圆形的根部，避免在光环里露出一刀切的平口
+      ctx.beginPath();
+      ctx.arc(0, 0, ws[0] * 1.02, 0, TAU);
+      ctx.fillStyle = lit > 0.05 ? '#c1875a' : '#a96c43';
+      ctx.fill();
+      bodyPath(0, 0);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      // 3) 梗身内部的明暗：根部压暗、右下方压暗、纵向木纹和小斑点
+      ctx.save();
+      bodyPath(0, 0);
+      ctx.clip();
+
+      const baseShade = ctx.createRadialGradient(0.05 * R, 0.012 * R, 0.005 * R, 0, 0, 0.17 * R);
+      baseShade.addColorStop(0, `rgba(44,20,14,${0.52 * (1 - 0.82 * lit)})`);
+      baseShade.addColorStop(0.55, `rgba(52,24,15,${0.22 * (1 - 0.82 * lit)})`);
+      baseShade.addColorStop(1, 'rgba(60,28,17,0)');
+      ctx.fillStyle = baseShade;
+      ctx.fillRect(-0.2 * R, -0.2 * R, 0.5 * R, 0.35 * R);
+
+      const lowShade = ctx.createLinearGradient(-0.04 * R, -0.47 * R, 0.02 * R, -0.30 * R);
+      lowShade.addColorStop(0, 'rgba(40,18,12,0.22)');
+      lowShade.addColorStop(0.55, 'rgba(40,18,12,0.10)');
+      lowShade.addColorStop(1, 'rgba(40,18,12,0)');
+      ctx.fillStyle = lowShade;
+      ctx.fillRect(-0.2 * R, -0.55 * R, 0.55 * R, 0.3 * R);
+
+      // 烟花炸开后，梗被身后的暖光从下方打亮
+      if (lit > 0.01) {
+        const warm = ctx.createLinearGradient(0, 0, 0, -0.5 * R);
+        warm.addColorStop(0, `rgba(255,192,120,${0.42 * lit})`);
+        warm.addColorStop(0.45, `rgba(255,204,140,${0.18 * lit})`);
+        warm.addColorStop(1, `rgba(255,220,168,${0.04 * lit})`);
+        ctx.fillStyle = warm;
+        ctx.fillRect(-0.2 * R, -0.55 * R, 0.55 * R, 0.62 * R);
+      }
+
+      // 纵向木纹：一根偏暗、一根偏亮
+      ctx.strokeStyle = 'rgba(64,32,18,0.16)';
+      ctx.lineWidth = R * 0.0045;
+      traceOffset(-0.22, 0.08, 0.90, 28);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,226,190,0.11)';
+      ctx.lineWidth = R * 0.0045;
+      traceOffset(0.30, 0.14, 0.84, 26);
+      ctx.stroke();
+
+      // 树皮的小斑点
+      const flecks = [
+        [0.24, -0.30, 0.008, 0.017, 0.26],
+        [0.35, 0.05, 0.007, 0.014, 0.18],
+        [0.48, -0.42, 0.009, 0.019, 0.30],
+        [0.58, 0.12, 0.006, 0.013, 0.20],
+        [0.69, -0.18, 0.008, 0.016, 0.26],
+        [0.79, 0.05, 0.006, 0.012, 0.17]
+      ];
+      for (const f of flecks) {
+        const p = bez(f[0]);
+        const q = tangent(f[0]);
+        const nx = q[1], ny = -q[0];
+        ctx.save();
+        ctx.translate(p[0] + nx * halfWidth(f[0]) * f[1], p[1] + ny * halfWidth(f[0]) * f[1]);
+        ctx.rotate(Math.atan2(q[1], q[0]));
+        ctx.fillStyle = `rgba(62,30,18,${f[4]})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R * f[3], R * f[2], 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 4) 受光面的高光：沿梗的左上侧，有粗有细
+      ctx.strokeStyle = 'rgba(255,223,183,0.16)';
+      ctx.lineWidth = R * 0.018;
+      traceOffset(0.52, 0.08, 0.86, 28);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,236,204,0.36)';
+      ctx.lineWidth = R * 0.009;
+      traceOffset(0.58, 0.10, 0.82, 28);
+      ctx.stroke();
+
+      // 右下背光侧的一道深边
+      ctx.strokeStyle = 'rgba(58,27,16,0.22)';
+      ctx.lineWidth = R * 0.008;
+      traceOffset(-0.76, 0.08, 0.90, 28);
+      ctx.stroke();
+
+      // 背光侧靠近梗窝的地方，被下方金光反上来的一点暖色
+      ctx.strokeStyle = 'rgba(255,190,136,0.22)';
+      ctx.lineWidth = R * 0.006;
+      traceOffset(-0.58, 0.12, 0.56, 20);
+      ctx.stroke();
+
+      // 弯折处的一小枚高光
+      {
+        const tt = 0.52;
+        const p = bez(tt);
+        const q = tangent(tt);
+        const nx = q[1], ny = -q[0];
+        ctx.save();
+        ctx.translate(p[0] + nx * halfWidth(tt) * 0.42, p[1] + ny * halfWidth(tt) * 0.42);
+        ctx.rotate(Math.atan2(q[1], q[0]));
+        const glint = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.035);
+        glint.addColorStop(0, 'rgba(255,244,222,0.36)');
+        glint.addColorStop(0.45, 'rgba(255,232,202,0.22)');
+        glint.addColorStop(1, 'rgba(255,228,196,0)');
+        ctx.fillStyle = glint;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R * 0.032, R * 0.013, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 5) 梗的切口：顺着梗方向的椭圆，露出木质截面
+      {
+        const p = bez(1);
+        const q = tangent(1);
+        const tipW = ws[N];
+        ctx.save();
+        ctx.translate(p[0] + q[0] * R * 0.004, p[1] + q[1] * R * 0.004);
+        ctx.rotate(Math.atan2(q[1], q[0]));
+        const tip = ctx.createRadialGradient(-R * 0.006, -R * 0.010, 0, R * 0.006, R * 0.010, tipW * 1.12);
+        tip.addColorStop(0, '#e6b480');
+        tip.addColorStop(0.58, '#cf9966');
+        tip.addColorStop(1, '#a67047');
+        ctx.fillStyle = tip;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R * 0.018, tipW * 1.0, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(84,48,26,0.30)';
+        ctx.lineWidth = R * 0.0055;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,241,216,0.30)';
+        ctx.beginPath();
+        ctx.ellipse(-R * 0.005, -R * 0.012, R * 0.008, tipW * 0.38, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawChargeGlow(t) {
+      if (t >= TL.burst) return;
+      const p = smooth(clamp((t - TL.chargeStart) / (TL.burst - TL.chargeStart)));
+      if (p <= 0.004) return;
+      const s = sceneState(t);
+      const c = s.sb, R = s.R;
+      const pulse = 0.82 + 0.18 * Math.sin(t * 12);
+      const rad = R * (0.12 + 0.40 * p) * pulse;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      let gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, rad);
+      gr.addColorStop(0, `rgba(255,251,222,${0.94 * p})`);
+      gr.addColorStop(0.22, `rgba(255,236,156,${0.82 * p})`);
+      gr.addColorStop(0.54, `rgba(255,198,124,${0.38 * p})`);
+      gr.addColorStop(1, 'rgba(255,160,140,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, rad, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      sparkle(ctx, c.x, c.y - R * 0.015, R * (0.035 + 0.10 * p) * pulse, p, '255,252,236', 0, 0.85);
+      for (let i = 0; i < 5; i++) {
+        const a = t * (1.6 + i * 0.35) + i * 1.7;
+        const dist = R * (0.09 + 0.05 * i) * (0.35 + p * 0.7);
+        const sx = c.x + Math.cos(a) * dist;
+        const sy = c.y + Math.sin(a * 1.3) * dist * 0.62 - R * 0.04;
+        const al = p * clamp(0.45 + 0.55 * Math.sin(t * 7 + i * 2.1));
+        sparkle(ctx, sx, sy, R * (0.015 + 0.030 * p), al, i % 2 ? '255,244,200' : '255,252,240', a * 0.4, 0.3);
+      }
+    }
+
+    /* ----------------------------- 烟花粒子 ----------------------------- */
+
+    function newState() {
+      return {
+        t: 0,
+        burst: false,
+        rng: mulberry32(20261224),
+        rays: [],
+        flashRays: [],
+        stars: [],
+        embers: [],
+        flow: [],
+        bigStars: [],
+        finStars: [],
+        dust: [],
+        flowAcc: 0,
+        bigAcc: 0,
+        bigNext: 0.25
+      };
+    }
+
+    function resetAll(instantHide = false) {
+      state = newState();
+      uiReplay = false;
+      if (instantHide) replayEl.style.transition = 'none';
+      replayEl.classList.remove('show');
+      document.body.classList.remove('done');
+      if (instantHide) {
+        void replayEl.offsetWidth;
+        requestAnimationFrame(() => { replayEl.style.transition = ''; });
+      }
+    }
+
+    function addRay(o, rnd) {
+      const maxLen = Math.hypot(W, H) * 1.02;
+      state.rays.push({
+        angle: rnd() * TAU,
+        len: Math.min(maxLen, R1 * o.lenF),
+        width: R1 * o.widthF,
+        alpha: o.alpha,
+        color: o.color,
+        start: o.start,
+        curve: o.curve,
+        core: !!o.core,
+        soft: !!o.soft,
+        mode: o.mode || 'lighter',
+        delay: rnd() * (o.delayMax === undefined ? 0.16 : o.delayMax),
+        grow: o.grow,
+        tw: o.tw,
+        phase: rnd() * TAU
+      });
+    }
+
+    function fireBurst() {
+      const rnd = state.rng;
+      const maxLen = Math.hypot(W, H) * 1.02;
+
+      // 1) 常驻的彩色光带（参考视频里的黄色、白色、青色、蓝紫、粉色长条）
+      state.rays = [];
+      for (let i = 0; i < 14; i++) {
+        addRay({
+          lenF: 1.15 + Math.pow(rnd(), 0.7) * 1.85,
+          widthF: 0.040 + rnd() * 0.034,
+          alpha: 0.040 + rnd() * 0.036,
+          color: COLORS.soft[i % COLORS.soft.length],
+          start: 0.03 + rnd() * 0.05,
+          curve: (rnd() - 0.5) * 0.32,
+          mode: 'source-over',
+          soft: true,
+          grow: 0.5 + rnd() * 0.5,
+          delayMax: 0.1,
+          tw: 0.4 + rnd() * 0.7
+        }, rnd);
+      }
+      for (let i = 0; i < 52; i++) {
+        const power = Math.pow(rnd(), 1.3);
+        addRay({
+          lenF: 0.85 + power * 2.15,
+          widthF: 0.0048 + rnd() * 0.0068 + (power > 0.75 ? 0.0035 : 0),
+          alpha: 0.12 + rnd() * 0.20 + (power > 0.75 ? 0.06 : 0),
+          color: pick(rnd, COLORS.rayWarm),
+          start: 0.08 + rnd() * 0.15,
+          curve: (rnd() - 0.5) * 0.14,
+          grow: 0.38 + rnd() * 0.5,
+          core: power > 0.82,
+          tw: 0.6 + rnd() * 1.9
+        }, rnd);
+      }
+      for (let i = 0; i < 8; i++) {
+        addRay({
+          lenF: 1.5 + Math.pow(rnd(), 0.8) * 1.9,
+          widthF: 0.0032 + rnd() * 0.0055,
+          alpha: 0.28 + rnd() * 0.20,
+          color: rnd() < 0.5 ? '255,252,238' : '255,246,222',
+          start: 0.07 + rnd() * 0.10,
+          curve: (rnd() - 0.5) * 0.08,
+          grow: 0.32 + rnd() * 0.42,
+          tw: 0.5 + rnd() * 1.4
+        }, rnd);
+      }
+      for (let i = 0; i < 46; i++) {
+        const thick = rnd() < 0.25;
+        addRay({
+          lenF: 0.95 + Math.pow(rnd(), 0.8) * 2.0,
+          widthF: thick ? 0.018 + rnd() * 0.012 : 0.009 + rnd() * 0.007,
+          alpha: thick ? 0.58 + rnd() * 0.16 : 0.46 + rnd() * 0.16,
+          color: pick(rnd, COLORS.rayColor),
+          start: 0.06 + rnd() * 0.14,
+          curve: (rnd() - 0.5) * 0.42,
+          mode: 'source-over',
+          grow: 0.4 + rnd() * 0.5,
+          tw: 0.6 + rnd() * 1.6
+        }, rnd);
+      }
+      for (let i = 0; i < 4; i++) {
+        addRay({
+          lenF: 1.85 + rnd() * 1.25,
+          widthF: 0.009 + rnd() * 0.010,
+          alpha: 0.32 + rnd() * 0.16,
+          color: rnd() < 0.6 ? '255,246,205' : '255,252,238',
+          start: 0.05,
+          curve: (rnd() - 0.5) * 0.08,
+          grow: 0.28 + rnd() * 0.26,
+          core: true,
+          delayMax: 0.08,
+          tw: 0.5 + rnd() * 1.2
+        }, rnd);
+      }
+
+      // 2) 炸开最初那一瞬间的短光
+      state.flashRays = [];
+      for (let i = 0; i < 64; i++) {
+        state.flashRays.push({
+          angle: rnd() * TAU,
+          len: Math.min(maxLen, R1 * (0.65 + Math.pow(rnd(), 0.8) * 2.4)),
+          width: R1 * (0.0035 + rnd() * 0.013),
+          alpha: 0.50 + rnd() * 0.45,
+          delay: rnd() * 0.06,
+          grow: 0.16 + rnd() * 0.22,
+          hold: 0.12 + rnd() * 0.38,
+          fade: 0.50 + rnd() * 0.9,
+          tw: 7 + rnd() * 12,
+          phase: rnd() * TAU,
+          start: 0.05,
+          curve: (rnd() - 0.5) * 0.06,
+          color: rnd() < 0.6 ? pick(rnd, COLORS.rayWarm) : pick(rnd, COLORS.rayColor)
+        });
+      }
+
+      // 3) 四角星火花
+      state.stars = [];
+      for (let i = 0; i < 92; i++) {
+        const angle = rnd() * TAU;
+        const speed = R1 * (1.5 + Math.pow(rnd(), 1.4) * 6.8);
+        state.stars.push({
+          age: 0,
+          delay: rnd() * 0.14,
+          x: (rnd() - 0.5) * R1 * 0.10,
+          y: (rnd() - 0.5) * R1 * 0.10,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: R1 * (0.018 + Math.pow(rnd(), 1.8) * 0.055),
+          life: 1.2 + rnd() * 2.4,
+          alpha: 0.62 + rnd() * 0.38,
+          tw: 2.6 + rnd() * 5.5,
+          phase: rnd() * TAU,
+          rot: (rnd() - 0.5) * 0.5,
+          vr: (rnd() - 0.5) * 1.1,
+          color: pick(rnd, COLORS.star)
+        });
+      }
+
+      // 4) 细碎余烬
+      state.embers = [];
+      for (let i = 0; i < 240; i++) {
+        const angle = rnd() * TAU;
+        const speed = R1 * (0.4 + Math.pow(rnd(), 1.3) * 4.2);
+        state.embers.push({
+          age: 0,
+          delay: rnd() * 0.2,
+          x: (rnd() - 0.5) * R1 * 0.08,
+          y: (rnd() - 0.5) * R1 * 0.08,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: R1 * (0.0024 + Math.pow(rnd(), 1.5) * 0.008),
+          life: 2.2 + rnd() * 4.0,
+          alpha: 0.32 + rnd() * 0.55,
+          tw: 1.5 + rnd() * 4.5,
+          phase: rnd() * TAU,
+          color: pick(rnd, COLORS.ember)
+        });
+      }
+
+      // 5) 常驻的小星星（会呼吸闪烁）
+      state.finStars = [];
+      for (let i = 0; i < 18; i++) {
+        const angle = rnd() * TAU;
+        const dist = R1 * (0.22 + Math.pow(rnd(), 0.85) * 1.75);
+        let fx = Math.cos(angle) * dist;
+        let fy = Math.sin(angle) * dist;
+        fx = clamp(fx, -W * 0.47, W * 0.47);
+        fy = clamp(fy, -H * 0.43, H * 0.43);
+        state.finStars.push({
+          x: fx,
+          y: fy,
+          size: R1 * (0.020 + Math.pow(rnd(), 2) * 0.055),
+          delay: 0.20 + rnd() * 1.15,
+          tw: 0.7 + rnd() * 2.0,
+          phase: rnd() * TAU,
+          alpha: 0.36 + rnd() * 0.48,
+          rot: rnd() < 0.4 ? (rnd() - 0.5) * 1.0 : 0,
+          color: pick(rnd, COLORS.star),
+          glow: 0.30 + rnd() * 0.45
+        });
+      }
+
+      // 6) 飘浮的细尘
+      state.dust = [];
+      for (let i = 0; i < 55; i++) {
+        state.dust.push({
+          nx: (rnd() - 0.5) * (W / R1) * 1.16,
+          ny: (rnd() - 0.5) * (H / R1) * 1.1,
+          size: R1 * (0.0025 + rnd() * 0.007),
+          phase: rnd() * TAU,
+          tw: 0.4 + rnd() * 1.4,
+          alpha: 0.14 + rnd() * 0.36,
+          color: pick(rnd, COLORS.dust)
+        });
+      }
+
+      state.flowAcc = 0;
+      state.bigAcc = 0.18;
+      state.bigNext = 0.28 + rnd() * 0.25;
+    }
+
+    function spawnFlow() {
+      const rnd = state.rng;
+      const angle = rnd() < 0.35 ? rnd() * Math.PI : rnd() * TAU;
+      const speed = R1 * (0.6 + Math.pow(rnd(), 1.35) * 2.8);
+      const big = rnd() < 0.14;
+      state.flow.push({
+        age: 0,
+        x: (rnd() - 0.5) * R1 * 0.06,
+        y: (rnd() - 0.5) * R1 * 0.06,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        drag: 0.9 + rnd() * 0.7,
+        grav: R1 * 0.16,
+        size: R1 * (0.0022 + rnd() * 0.0056) * (big ? 1.8 : 1),
+        trail: 0.024 + rnd() * 0.055,
+        life: 0.72 + rnd() * 1.05,
+        alpha: (0.35 + rnd() * 0.52) * (big ? 1.15 : 1),
+        tw: 2 + rnd() * 5,
+        phase: rnd() * TAU,
+        blend: rnd() < 0.28 ? 'lighter' : 'source-over',
+        color: pick(rnd, COLORS.flow)
+      });
+    }
+
+    function spawnBigStar() {
+      const rnd = state.rng;
+      const angle = rnd() * TAU;
+      const dist = R1 * (0.16 + Math.pow(rnd(), 0.8) * 1.55);
+      let x = Math.cos(angle) * dist;
+      let y = Math.sin(angle) * dist;
+      x = clamp(x, -W * 0.46, W * 0.46);
+      y = clamp(y, -H * 0.42, H * 0.42);
+      state.bigStars.push({
+        age: 0,
+        x, y,
+        size: R1 * (0.038 + Math.pow(rnd(), 2) * 0.075),
+        life: 1.05 + rnd() * 1.25,
+        rot: rnd() < 0.3 ? (rnd() - 0.5) * 0.9 : 0,
+        alpha: 0.68 + rnd() * 0.32,
+        tw: 1.4 + rnd() * 3.2,
+        phase: rnd() * TAU,
+        color: rnd() < 0.72 ? pick(rnd, COLORS.star.slice(0, 1).concat(COLORS.star.slice(1, 3))) : '255,226,160',
+        glow: 0.65 + rnd() * 0.35
+      });
+    }
+
+    function updateParticles(dt) {
+      for (const p of state.stars) {
+        p.age += dt;
+        if (p.age < p.delay) continue;
+        const k = Math.exp(-1.5 * dt);
+        p.vx *= k;
+        p.vy = p.vy * k + R1 * 0.24 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      state.stars = state.stars.filter(p => p.age - p.delay < p.life);
+
+      for (const p of state.embers) {
+        p.age += dt;
+        if (p.age < p.delay) continue;
+        const k = Math.exp(-0.8 * dt);
+        p.vx *= k;
+        p.vy = p.vy * k + R1 * 0.28 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      state.embers = state.embers.filter(p => p.age - p.delay < p.life);
+
+      // 持续喷涌的流光
+      const rate = 58 * (0.68 + 0.32 * Math.sin(state.t * 3.2));
+      state.flowAcc += rate * dt;
+      let guard = 0;
+      while (state.flowAcc >= 1 && guard < 8) {
+        state.flowAcc -= 1;
+        spawnFlow();
+        guard++;
+      }
+      for (const p of state.flow) {
+        p.age += dt;
+        const k = Math.exp(-p.drag * dt);
+        p.vx *= k;
+        p.vy = p.vy * k + p.grav * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      state.flow = state.flow.filter(p => p.age < p.life);
+      if (state.flow.length > 180) state.flow.splice(0, state.flow.length - 180);
+
+      // 不断冒出来又消失的大四角星
+      state.bigAcc += dt;
+      if (state.bigAcc >= state.bigNext) {
+        state.bigAcc = 0;
+        state.bigNext = 0.22 + state.rng() * 0.42;
+        spawnBigStar();
+      }
+      for (const p of state.bigStars) p.age += dt;
+      state.bigStars = state.bigStars.filter(p => p.age < p.life);
+    }
+
+    function update(dt) {
+      state.t += dt;
+      if (!state.burst && state.t >= TL.burst) {
+        fireBurst();
+        state.burst = true;
+      }
+      if (state.burst) updateParticles(dt);
+    }
+
+    /* ----------------------------- 逐层绘制 ----------------------------- */
+
+    function drawBgStars(t, bgA) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of BG_STARS) {
+        const x = s.x + Math.sin(t * s.speed * 0.38 + s.phase) * s.ampX;
+        const y = s.y + Math.cos(t * s.speed * 0.31 + s.phase * 1.3) * s.ampY;
+        const tw = 0.5 + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(t * s.speed + s.phase), 1.35);
+        const alpha = s.alpha * (0.34 + 0.66 * tw) * (1 - bgA * 0.12);
+        if (alpha <= 0.01) continue;
+        if (s.kind === 'dot') {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = `rgb(${s.color})`;
+          ctx.beginPath();
+          ctx.arc(x, y, s.size, 0, TAU);
+          ctx.fill();
+        } else {
+          if (s.glow > 0) {
+            const gr = ctx.createRadialGradient(x, y, 0, x, y, s.size * 2.7);
+            gr.addColorStop(0, rgba(s.color, 0.20 * alpha * s.glow));
+            gr.addColorStop(1, rgba(s.color, 0));
+            ctx.fillStyle = gr;
+            ctx.fillRect(x - s.size * 2.7, y - s.size * 2.7, s.size * 5.4, s.size * 5.4);
+          }
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = `rgb(${s.color})`;
+          fillStar(ctx, x, y, s.size * (0.86 + 0.14 * tw), s.rot, 0.135);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawCore(t, age) {
+      const grow = easeOutCubic(clamp(age / 0.55));
+      const pulse = 0.93 + 0.07 * Math.sin(t * 2.2);
+      const haloR = R1 * (1.08 + 0.42 * grow) * pulse;
+      const hotR = R1 * (0.38 + 0.22 * grow) * pulse;
+
+      ctx.save();
+      let gr = ctx.createRadialGradient(E1.x, E1.y, 0, E1.x, E1.y, haloR);
+      gr.addColorStop(0, 'rgba(255,243,180,0.98)');
+      gr.addColorStop(0.20, 'rgba(255,222,134,0.93)');
+      gr.addColorStop(0.46, 'rgba(255,190,122,0.66)');
+      gr.addColorStop(0.74, 'rgba(255,160,128,0.28)');
+      gr.addColorStop(1, 'rgba(255,140,130,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(E1.x, E1.y, haloR, 0, TAU);
+      ctx.fill();
+
+      gr = ctx.createRadialGradient(E1.x, E1.y, 0, E1.x, E1.y, hotR);
+      gr.addColorStop(0, 'rgba(255,250,212,0.98)');
+      gr.addColorStop(0.35, 'rgba(255,236,150,0.92)');
+      gr.addColorStop(0.68, 'rgba(255,210,125,0.46)');
+      gr.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(E1.x, E1.y, hotR, 0, TAU);
+      ctx.fill();
+
+      const flash = Math.exp(-age * 6);
+      if (flash > 0.02) {
+        const fr = R1 * (0.5 + 1.25 * (1 - flash));
+        gr = ctx.createRadialGradient(E1.x, E1.y, 0, E1.x, E1.y, fr);
+        gr.addColorStop(0, `rgba(255,252,224,${0.86 * flash})`);
+        gr.addColorStop(0.4, `rgba(255,240,172,${0.55 * flash})`);
+        gr.addColorStop(1, 'rgba(255,230,160,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(E1.x, E1.y, fr, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawRays(t, age, list, isFlash) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const r of list) {
+        const a = age - r.delay;
+        if (a <= 0) continue;
+        let growP, bright;
+        if (isFlash) {
+          if (a > r.grow + r.hold + r.fade) continue;
+          growP = easeOutCubic(clamp(a / r.grow));
+          let f = 1;
+          if (a > r.grow + r.hold) f = 1 - clamp((a - r.grow - r.hold) / r.fade);
+          bright = r.alpha * Math.pow(f, 1.5) * (0.85 + 0.15 * Math.sin(t * r.tw + r.phase));
+        } else {
+          growP = easeOutCubic(clamp(a / r.grow));
+          bright = r.alpha * growP * (0.72 + 0.28 * Math.sin(t * r.tw + r.phase));
+        }
+        if (bright <= 0.005) continue;
+
+        const len = r.len * growP * (1 + 0.03 * Math.sin(t * r.tw * 0.6 + r.phase));
+        const bend = r.curve * len * (0.6 + 0.4 * Math.sin(t * r.tw * 0.45 + r.phase * 1.7));
+        ctx.save();
+        ctx.translate(E1.x, E1.y);
+        ctx.rotate(r.angle);
+        ctx.globalCompositeOperation = r.mode || 'lighter';
+        ctx.strokeStyle = `rgb(${r.color})`;
+        const w = r.width * (0.72 + 0.28 * growP);
+
+        if (isFlash || r.soft) {
+          // 开场的爆闪和宽柔光：单层就够
+          ctx.globalAlpha = clamp(bright);
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(len * r.start, 0);
+          ctx.quadraticCurveTo(len * 0.55, bend * 0.35, len, bend);
+          ctx.stroke();
+        } else {
+          // 光带分三层：最外层宽而淡、主体实一点、亮芯只走到中段，
+          // 这样不会每根都像两头一样粗的“胶囊”，末端也会自然淡下去
+          ctx.globalAlpha = clamp(bright * 0.20);
+          ctx.lineWidth = w * 1.65;
+          ctx.beginPath();
+          ctx.moveTo(len * r.start, 0);
+          ctx.quadraticCurveTo(len * 0.55, bend * 0.35, len, bend);
+          ctx.stroke();
+
+          ctx.globalAlpha = clamp(bright * 0.62);
+          ctx.lineWidth = w;
+          const l2 = len * 0.90, b2 = bend * 0.90;
+          ctx.beginPath();
+          ctx.moveTo(len * r.start, 0);
+          ctx.quadraticCurveTo(l2 * 0.55, b2 * 0.35, l2, b2);
+          ctx.stroke();
+
+          if (r.core) {
+            ctx.globalAlpha = clamp(bright * 0.42);
+            ctx.strokeStyle = 'rgb(255,252,238)';
+            ctx.lineWidth = Math.max(0.7, w * 0.34);
+            const l3 = len * 0.64, b3 = bend * 0.64;
+            ctx.beginPath();
+            ctx.moveTo(len * r.start, 0);
+            ctx.quadraticCurveTo(l3 * 0.55, b3 * 0.35, l3, b3);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawFlow(t) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const p of state.flow) {
+        const u = p.age / p.life;
+        const alpha = p.alpha
+          * Math.pow(1 - u, 1.2)
+          * clamp(p.age / 0.06)
+          * (0.62 + 0.38 * Math.sin(t * p.tw + p.phase));
+        if (alpha <= 0.008) continue;
+        const x = E1.x + p.x, y = E1.y + p.y;
+        ctx.globalCompositeOperation = p.blend;
+        ctx.globalAlpha = clamp(alpha);
+        ctx.strokeStyle = `rgb(${p.color})`;
+        ctx.lineWidth = p.size;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - p.vx * p.trail, y - p.vy * p.trail);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawBurstStars(t) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of state.stars) {
+        const a = p.age - p.delay;
+        if (a <= 0 || a >= p.life) continue;
+        const u = a / p.life;
+        const alpha = p.alpha
+          * Math.pow(1 - u, 1.15)
+          * clamp(a / 0.10)
+          * (0.66 + 0.34 * Math.sin(t * p.tw + p.phase));
+        ctx.globalAlpha = clamp(alpha);
+        ctx.fillStyle = `rgb(${p.color})`;
+        fillStar(ctx, E1.x + p.x, E1.y + p.y, p.size * (0.55 + 0.45 * Math.min(1, a / 0.2)), p.rot + a * p.vr, 0.11);
+      }
+      ctx.restore();
+    }
+
+    function drawEmbers(t) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of state.embers) {
+        const a = p.age - p.delay;
+        if (a <= 0 || a >= p.life) continue;
+        const u = a / p.life;
+        const alpha = p.alpha
+          * (1 - u)
+          * clamp(a / 0.08)
+          * (0.55 + 0.45 * Math.sin(t * p.tw + p.phase));
+        ctx.globalAlpha = clamp(alpha);
+        ctx.fillStyle = `rgb(${p.color})`;
+        ctx.beginPath();
+        ctx.arc(E1.x + p.x, E1.y + p.y, p.size * (0.7 + 0.4 * Math.min(1, a / 0.25)), 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawBigStars(t) {
+      for (const s of state.bigStars) {
+        const u = s.age / s.life;
+        const grow = clamp(easeOutBack(clamp(s.age / 0.34)));
+        const out = 1 - smooth(clamp((u - 0.56) / 0.44));
+        const alpha = s.alpha * grow * out * (0.64 + 0.36 * Math.sin(t * s.tw + s.phase));
+        sparkle(ctx, E1.x + s.x, E1.y + s.y, s.size * (0.25 + 0.75 * grow), alpha, s.color, s.rot, s.glow);
+      }
+    }
+
+    function drawFinStars(t, age) {
+      for (const s of state.finStars) {
+        const a = age - s.delay;
+        if (a <= 0) continue;
+        const grow = clamp(easeOutBack(clamp(a / 0.5)));
+        const alpha = s.alpha
+          * grow
+          * (0.60 + 0.40 * Math.sin(t * s.tw + s.phase))
+          * clamp(a / 0.18);
+        sparkle(ctx, E1.x + s.x, E1.y + s.y, s.size * (0.4 + 0.6 * grow), alpha, s.color, s.rot, s.glow);
+      }
+    }
+
+    function drawDust(t, age) {
+      const aIn = clamp((age - 0.4) / 1.2);
+      if (aIn <= 0) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const d of state.dust) {
+        const x = E1.x + d.nx * R1 + Math.sin(t * 0.3 + d.phase) * R1 * 0.05;
+        const y = E1.y + d.ny * R1 + Math.cos(t * 0.24 + d.phase * 1.3) * R1 * 0.04;
+        const tw = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * d.tw + d.phase), 1.5);
+        ctx.globalAlpha = clamp(d.alpha * aIn * tw);
+        ctx.fillStyle = `rgb(${d.color})`;
+        ctx.beginPath();
+        ctx.arc(x, y, d.size, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawFireworksBase(t) {
+      const age = t - TL.burst;
+      drawCore(t, age);
+      drawRays(t, age, state.rays, false);
+      drawRays(t, age, state.flashRays, true);
+      drawFlow(t);
+      // 中心再罩一层很柔的亮雾，让光带像是从亮光里长出来的，而不是硬起头
+      const bloomR = R1 * (0.40 + 0.08 * Math.sin(t * 2.1));
+      const bloom = ctx.createRadialGradient(E1.x, E1.y, 0, E1.x, E1.y, bloomR);
+      bloom.addColorStop(0, 'rgba(255,250,226,0.16)');
+      bloom.addColorStop(0.38, 'rgba(255,238,184,0.08)');
+      bloom.addColorStop(0.72, 'rgba(255,220,160,0.03)');
+      bloom.addColorStop(1, 'rgba(255,210,150,0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = bloom;
+      ctx.beginPath();
+      ctx.arc(E1.x, E1.y, bloomR, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawFireworksFront(t) {
+      const age = t - TL.burst;
+      drawBurstStars(t);
+      drawEmbers(t);
+      drawBigStars(t);
+      drawFinStars(t, age);
+      drawDust(t, age);
+
+      const wash = Math.pow(Math.max(0, 1 - age / 0.3), 3);
+      if (wash > 0.002) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255,246,205,${0.16 * wash})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+    }
+
+    // 炸开之后，签名依次从苹果梗窝里跟着光带流出来。
+    // 前四处各自落在一条带状烟花上，落位后连同文字一起完全停住；
+    // Lùù<Few0i 保持原来的位置和弧线轨迹不动。
+    function drawWordmark(t) {
+      const age = t - TL.burst;
+      if (age < 0) return;
+
+      const baseOld = clamp(Math.max(H * 0.11, W * 0.075), 48, 140);
+      const baseF = clamp(Math.min(baseOld, R1 * 0.22), 44, 100);
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // 先量好每一行的字宽、最终落点和倾斜方向
+      const layouts = SIGNATURE.lines.map((line, li) => {
+        let fs = (line.legacyBase ? baseOld : baseF) * line.size;
+        let font = `${line.style} ${fs}px ${line.family}`;
+        ctx.font = font;
+        let widths = line.chars.map(ch => ctx.measureText(ch).width);
+        let gap = fs * line.gap;
+        let total = widths.reduce((a, b) => a + b, 0) + gap * (line.chars.length - 1);
+        const maxWidth = W * 0.90;
+        if (total > maxWidth) {
+          const k = maxWidth / total;
+          fs *= k;
+          font = `${line.style} ${fs}px ${line.family}`;
+          ctx.font = font;
+          widths = line.chars.map(ch => ctx.measureText(ch).width);
+          gap *= k;
+          total = widths.reduce((a, b) => a + b, 0) + gap * (line.chars.length - 1);
+        }
+
+        const localCenters = [];
+        let cursor = -total / 2;
+        for (const w of widths) {
+          localCenters.push(cursor + w / 2);
+          cursor += w + gap;
+        }
+
+        let cx, cy, rotFinal = 0, rad = 0;
+        if (line.aligned) {
+          rad = line.angleDeg * Math.PI / 180;
+          const rr = R1 * line.radius;
+          cx = E1.x + Math.cos(rad) * rr;
+          cy = E1.y + Math.sin(rad) * rr;
+          // 文字的基线转到和这条带状烟花同一条直线上，同时保持正着可读
+          rotFinal = rad;
+          while (rotFinal > Math.PI / 2) rotFinal -= Math.PI;
+          while (rotFinal < -Math.PI / 2) rotFinal += Math.PI;
+        } else {
+          cx = clamp(W * line.x, total / 2 + W * 0.035, W - total / 2 - W * 0.035);
+          cy = H * line.y;
+          rotFinal = 0;
+        }
+
+        const cosR = Math.cos(rotFinal), sinR = Math.sin(rotFinal);
+        const targets = localCenters.map(dx => ({
+          x: cx + dx * cosR,
+          y: cy + dx * sinR
+        }));
+        return { line, li, fs, font, gap, total, targets, rotFinal, rad, aligned: !!line.aligned };
+      });
+
+      // 四条与文字对齐的带状烟花（Lùù<Few0i 不需要，保持不动）
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const grow = easeOutCubic(clamp(age / 0.42));
+      for (const lay of layouts) {
+        if (!lay.aligned) continue;
+        const dx = Math.cos(lay.rad), dy = Math.sin(lay.rad);
+        const startR = R1 * 0.03;
+        const endR = R1 * lay.line.radius + lay.total / 2 + lay.fs * 0.24;
+        const x0 = E1.x + dx * startR, y0 = E1.y + dy * startR;
+        const x1 = E1.x + dx * endR * grow, y1 = E1.y + dy * endR * grow;
+        const tw = 0.92 + 0.08 * Math.sin(t * 2.2 + lay.li * 1.3);
+        ctx.strokeStyle = `rgb(${SIGNATURE.color})`;
+        // 外层柔光
+        ctx.globalAlpha = 0.15 * grow * tw;
+        ctx.lineWidth = lay.fs * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        // 主体亮条
+        ctx.globalAlpha = 0.72 * grow * tw;
+        ctx.lineWidth = Math.max(1, lay.fs * 0.048);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        // 中间细细的亮芯
+        ctx.globalAlpha = 0.30 * grow * tw;
+        ctx.strokeStyle = 'rgb(255,248,214)';
+        ctx.lineWidth = Math.max(0.6, lay.fs * 0.018);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (const lay of layouts) {
+        const line = lay.line;
+        const { fs, font, targets, rotFinal, aligned } = lay;
+
+        for (let i = 0; i < line.chars.length; i++) {
+          const local = age - (line.start + i * line.stagger);
+          if (local <= 0) continue;
+          const p = clamp(local / line.dur);
+          const e = p >= 1 ? 1 : easeOutCubic(p);
+          const target = targets[i];
+          const start = { x: E1.x, y: E1.y };
+          let ctrl;
+          if (aligned) {
+            // 直接沿着那条带状烟花的直线走
+            ctrl = { x: (start.x + target.x) / 2, y: (start.y + target.y) / 2 };
+          } else {
+            ctrl = {
+              x: E1.x + (target.x - E1.x) * 2.0 + (i - (line.chars.length - 1) / 2) * fs * 0.16,
+              y: E1.y + (target.y - E1.y) * 0.46
+            };
+          }
+          const pointAt = u => {
+            const v = 1 - u;
+            return {
+              x: v * v * start.x + 2 * v * u * ctrl.x + u * u * target.x,
+              y: v * v * start.y + 2 * v * u * ctrl.y + u * u * target.y
+            };
+          };
+          const traceTrail = (u0, u1, steps) => {
+            ctx.beginPath();
+            for (let k = 0; k <= steps; k++) {
+              const pt = pointAt(u0 + (u1 - u0) * (k / steps));
+              if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+            }
+          };
+
+          // 飞行中跟在字后面的亮尾迹
+          if (p < 1) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = `rgb(${SIGNATURE.color})`;
+            const head = e;
+            const tail = Math.max(0, e - 0.34);
+            ctx.globalAlpha = 0.28;
+            ctx.lineWidth = fs * 0.026;
+            traceTrail(0, head, 18);
+            ctx.stroke();
+            ctx.globalAlpha = 0.80 * (1 - 0.35 * p);
+            ctx.lineWidth = fs * (0.070 - 0.030 * p);
+            traceTrail(tail, head, 14);
+            ctx.stroke();
+            ctx.restore();
+          } else if (!aligned) {
+            // 只有 Lùù<Few0i 保留落位后的淡弧线；前四处有带状烟花本身，不再叠线
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = `rgb(${SIGNATURE.color})`;
+            ctx.globalAlpha = 0.07 + 0.04 * Math.sin(t * 1.7 + lay.li * 1.1 + i * 0.7);
+            ctx.lineWidth = fs * 0.026;
+            traceTrail(0, 1, 24);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 字母本体：飞行时小幅摆转，落位后转到和烟花对齐的角度并完全停住
+          const pos = pointAt(e);
+          const alpha = p >= 1 ? 1 : smooth(clamp(p * 5));
+          const scale = p >= 1 ? 1 : 0.30 + 0.70 * easeOutCubic(clamp(p * 1.7));
+          const rotBase = line.rot0[i] === undefined ? ((i % 2 ? 1 : -1) * 0.30) : line.rot0[i];
+          const wobble = i === 1 ? -0.08 : 0.10;
+          const rot = p >= 1
+            ? rotFinal
+            : rotFinal + rotBase * (1 - e) + Math.sin(Math.PI * e) * wobble;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(pos.x, pos.y);
+          ctx.rotate(rot);
+          ctx.scale(scale, scale);
+          ctx.font = font;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = fs * 0.028;
+          ctx.strokeStyle = 'rgba(132,44,36,0.30)';
+          if (line.glow) {
+            // 小乐乐三个字单独发光：身后一团暖黄光晕，字面再罩一层柔和光
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, fs * 1.10);
+            halo.addColorStop(0, 'rgba(255,230,140,0.40)');
+            halo.addColorStop(0.42, 'rgba(255,216,108,0.16)');
+            halo.addColorStop(1, 'rgba(255,200,90,0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, fs * 1.10, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = 'rgba(255,214,112,0.34)';
+            ctx.shadowColor = 'rgba(255,196,72,0.95)';
+            ctx.shadowBlur = fs * 0.55;
+            ctx.fillText(line.chars[i], 0, 0);
+            ctx.restore();
+            ctx.lineWidth = fs * 0.046;
+            ctx.strokeStyle = 'rgba(112,32,30,0.42)';
+            ctx.strokeText(line.chars[i], 0, 0);
+            ctx.fillStyle = `rgb(${SIGNATURE.color})`;
+            ctx.fillText(line.chars[i], 0, 0);
+          } else {
+            // 一圈很淡的深玫红细描边，只负责把字从亮光里托出来
+            ctx.strokeText(line.chars[i], 0, 0);
+            ctx.fillStyle = `rgb(${SIGNATURE.color})`;
+            ctx.fillText(line.chars[i], 0, 0);
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      if (!state) return;
+      const t = state.t;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      // 背景：绿色 → 粉色
+      ctx.drawImage(BG_GREEN, 0, 0, W, H);
+      const bgA = smooth(clamp((t - TL.bgStart) / (TL.bgEnd - TL.bgStart)));
+      if (bgA > 0) {
+        ctx.globalAlpha = bgA;
+        ctx.drawImage(BG_PINK, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+      }
+
+      // 炸开瞬间的轻微震动（幅度很小，只震前景）
+      let sx = 0, sy = 0;
+      if (t >= TL.burst && !REDUCED) {
+        const age = t - TL.burst;
+        const amp = R1 * 0.006 * Math.exp(-age * 11);
+        sx = Math.sin(age * 90) * amp;
+        sy = Math.cos(age * 74) * amp;
+      }
+
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      drawBgStars(t, bgA);
+      drawApple(t);
+      if (t < TL.burst) drawChargeGlow(t);
+      if (t >= TL.burst) drawFireworksBase(t);
+      drawStem(t);
+      if (t >= TL.burst) drawFireworksFront(t);
+
+      ctx.restore();
+      if (t >= TL.burst) drawWordmark(t);
+    }
+
+    /* ----------------------------- 主循环与交互 ----------------------------- */
+
+    function syncUI(t) {
+      if (!uiReplay && t >= TL.replay) {
+        replayEl.classList.add('show');
+        document.body.classList.add('done');
+        uiReplay = true;
+      }
+    }
+
+    function replayNow() {
+      if (isFreeze) return;
+      resetAll(true);
+      lastNow = performance.now();
+      restartMusic();
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+      lastNow = now;
+      update(dt);
+      syncUI(state.t);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    function simulateTo(target) {
+      let guard = 0;
+      while (state.t < target - 1e-9 && guard < 200000) {
+        update(Math.min(1 / 60, target - state.t));
+        guard++;
+      }
+    }
+
+    /* ----------------------------- 圣诞音乐（WebAudio 现场合成） ----------------------------- */
+    // 打着鼓点的快节奏 Jingle Bells；不用按钮，页面打开时直接尝试播放，
+    // 若被浏览器自动播放策略拦住，第一次点击 / 触摸 / 按键后会自动开始。
+
+    const MUSIC = { bpm: 144, gain: 0.32, loopBeats: 64 };
+    const MUSIC_BEAT = 60 / MUSIC.bpm;
+    const MUSIC_LOOP = MUSIC.loopBeats * MUSIC_BEAT;
+    const MUSIC_HZ = midiNote => 440 * Math.pow(2, (midiNote - 69) / 12);
+
+    const MUSIC_EVENTS = (() => {
+      const events = [];
+      const addBell = (beatPos, midiNote, beats) => {
+        events.push({ t: beatPos * MUSIC_BEAT, kind: 'bell', midi: midiNote, dur: beats * MUSIC_BEAT });
+      };
+
+      // Jingle Bells 主旋律（音乐盒高八度）
+      addBell(0, 76, 1); addBell(1, 76, 1); addBell(2, 76, 2);
+      addBell(4, 76, 1); addBell(5, 76, 1); addBell(6, 76, 2);
+      addBell(8, 76, 1); addBell(9, 79, 1); addBell(10, 72, 1); addBell(11, 74, 1);
+      addBell(12, 76, 4);
+      addBell(16, 77, 1); addBell(17, 77, 1); addBell(18, 77, 2);
+      addBell(20, 77, 1); addBell(21, 76, 1); addBell(22, 76, 2);
+      addBell(24, 76, 1); addBell(25, 74, 1); addBell(26, 74, 1); addBell(27, 76, 1);
+      addBell(28, 74, 2); addBell(30, 79, 2);
+
+      addBell(32, 76, 1); addBell(33, 76, 1); addBell(34, 76, 2);
+      addBell(36, 76, 1); addBell(37, 76, 1); addBell(38, 76, 2);
+      addBell(40, 76, 1); addBell(41, 79, 1); addBell(42, 72, 1); addBell(43, 74, 1);
+      addBell(44, 76, 4);
+      addBell(48, 77, 1); addBell(49, 77, 1); addBell(50, 77, 2);
+      addBell(52, 77, 1); addBell(53, 76, 1); addBell(54, 76, 2);
+      addBell(56, 79, 1); addBell(57, 79, 1); addBell(58, 77, 1); addBell(59, 74, 1);
+      addBell(60, 72, 4);
+
+      const CHORDS = {
+        C: { root: 36, notes: [60, 64, 67] },
+        F: { root: 41, notes: [53, 57, 60] },
+        G: { root: 43, notes: [55, 59, 62] }
+      };
+      const PROG = ['C', 'C', 'C', 'C', 'F', 'C', 'G', 'G', 'C', 'C', 'C', 'C', 'F', 'C', 'G', 'C'];
+      const bellAccents = [1.0, 0.42, 0.70, 0.45, 0.90, 0.42, 0.70, 0.45];
+      const bassOct = [0, 0, 12, 0, 7, 0, 12, 7];
+      const bassVel = [0.95, 0.78, 0.86, 0.78, 0.90, 0.78, 0.86, 0.82];
+
+      for (let bar = 0; bar < 16; bar++) {
+        const chord = CHORDS[PROG[bar]];
+        const barBeat = bar * 4;
+
+        // 底鼓：四拍 + 第 4 拍的后半拍
+        for (const kb of [0, 1, 2, 3, 3.5]) {
+          events.push({ t: (barBeat + kb) * MUSIC_BEAT, kind: 'kick', vel: kb === 0 ? 1.0 : 0.82 });
+        }
+        // 军鼓落在 2、4 拍
+        events.push({ t: (barBeat + 1) * MUSIC_BEAT, kind: 'snare', vel: 0.85 });
+        events.push({ t: (barBeat + 3) * MUSIC_BEAT, kind: 'snare', vel: 0.95 });
+        // 雪橇铃 8 分音符（节日铃的底色）
+        for (let e = 0; e < 8; e++) {
+          events.push({ t: (barBeat + e * 0.5) * MUSIC_BEAT, kind: 'sleigh', vel: 0.056 * bellAccents[e] });
+        }
+        // 切分和弦
+        for (const sb of [0.5, 1.5, 2.5, 3.5]) {
+          events.push({ t: (barBeat + sb) * MUSIC_BEAT, kind: 'stab', notes: chord.notes, vel: 0.024, dur: 0.30 * MUSIC_BEAT });
+        }
+        // 有弹性的 8 分音符贝斯
+        for (let e = 0; e < 8; e++) {
+          events.push({
+            t: (barBeat + e * 0.5) * MUSIC_BEAT,
+            kind: 'bass',
+            midi: chord.root + bassOct[e],
+            vel: 0.155 * bassVel[e],
+            dur: 0.42 * MUSIC_BEAT
+          });
+        }
+      }
+
+      events.push({ t: 0, kind: 'crash', vel: 0.10 });
+      events.push({ t: 32 * MUSIC_BEAT, kind: 'crash', vel: 0.085 });
+      // 第 8 / 16 小节最后一拍加军鼓过门
+      for (const fillBar of [7, 15]) {
+        for (let k = 0; k < 4; k++) {
+          events.push({
+            t: (fillBar * 4 + 3 + k * 0.25) * MUSIC_BEAT,
+            kind: 'snare',
+            vel: 0.30 + k * 0.15
+          });
+        }
+      }
+
+      events.sort((a, b) => a.t - b.t);
+      return events;
+    })();
+
+    const music = {
+      ac: null, master: null, noise: null, initialized: false, session: null
+    };
+
+    function ensureMusicGraph() {
+      if (music.initialized) return;
+      music.initialized = true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        const ac = new AC();
+        const master = ac.createGain();
+        master.gain.value = MUSIC.gain;
+        if (ac.createDynamicsCompressor) {
+          const comp = ac.createDynamicsCompressor();
+          comp.threshold.value = -16;
+          comp.knee.value = 24;
+          comp.ratio.value = 4;
+          comp.attack.value = 0.004;
+          comp.release.value = 0.18;
+          master.connect(comp);
+          comp.connect(ac.destination);
+        } else {
+          master.connect(ac.destination);
+        }
+        // 1 秒白噪，鼓、雪橇铃、吊镲都从这里取
+        const n = Math.ceil(ac.sampleRate * 1.0);
+        const buf = ac.createBuffer(1, n, ac.sampleRate);
+        const data = buf.getChannelData(0);
+        const fade = Math.floor(ac.sampleRate * 0.02);
+        for (let k = 0; k < n; k++) {
+          data[k] = (Math.random() * 2 - 1) * Math.min(1, (n - 1 - k) / fade);
+        }
+        music.ac = ac;
+        music.master = master;
+        music.noise = buf;
+        ac.addEventListener('statechange', () => {
+          if (music.ac && music.ac.state === 'running' && !music.session) startMusicSession();
+        });
+      } catch (err) {
+        music.ac = null;
+        music.master = null;
+      }
+    }
+
+    function musicBell(ac, bus, t, midiNote, vel, dur) {
+      const f = MUSIC_HZ(midiNote);
+      const decay = Math.max(0.22, Math.min(1.3, dur * 0.95));
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel, t + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      env.connect(bus);
+      const partials = [[0.5, 0.10], [1, 1], [2, 0.34], [3, 0.16], [4.02, 0.06]];
+      for (const [ratio, amp] of partials) {
+        const osc = ac.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f * ratio;
+        const g = ac.createGain();
+        g.gain.value = amp;
+        osc.connect(g);
+        g.connect(env);
+        osc.start(t);
+        osc.stop(t + decay + 0.05);
+      }
+    }
+
+    function musicKick(ac, bus, t, vel) {
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(155, t);
+      osc.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      osc.connect(g);
+      g.connect(bus);
+      osc.start(t);
+      osc.stop(t + 0.3);
+      if (music.noise) {
+        const src = ac.createBufferSource();
+        src.buffer = music.noise;
+        const hp = ac.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 1500;
+        const ng = ac.createGain();
+        ng.gain.setValueAtTime(0.0001, t);
+        ng.gain.linearRampToValueAtTime(vel * 0.16, t + 0.002);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(bus);
+        src.start(t);
+        src.stop(t + 0.04);
+      }
+    }
+
+    function musicSnare(ac, bus, t, vel) {
+      if (music.noise) {
+        const src = ac.createBufferSource();
+        src.buffer = music.noise;
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1800;
+        bp.Q.value = 0.8;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vel, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(bus);
+        src.start(t);
+        src.stop(t + 0.2);
+      }
+      const osc = ac.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, t);
+      osc.frequency.exponentialRampToValueAtTime(130, t + 0.07);
+      const og = ac.createGain();
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.linearRampToValueAtTime(vel * 0.32, t + 0.004);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      osc.connect(og);
+      og.connect(bus);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    }
+
+    function musicStab(ac, bus, t, notes, vel, dur) {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2100, t);
+      lp.frequency.exponentialRampToValueAtTime(720, t + Math.max(0.1, dur * 1.4));
+      lp.Q.value = 1.1;
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel, t + 0.007);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.1, dur * 1.9));
+      lp.connect(env);
+      env.connect(bus);
+      const end = t + Math.max(0.11, dur * 1.9) + 0.04;
+      for (const midiNote of notes) {
+        const osc = ac.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = MUSIC_HZ(midiNote);
+        osc.detune.value = (Math.random() * 6) - 3;
+        const g = ac.createGain();
+        g.gain.value = 0.4;
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(t);
+        osc.stop(end);
+      }
+    }
+
+    function musicBass(ac, bus, t, midiNote, vel, dur) {
+      const osc = ac.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = MUSIC_HZ(midiNote);
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      lp.Q.value = 1.8;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.04);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(bus);
+      osc.start(t);
+      osc.stop(t + dur + 0.06);
+    }
+
+    function musicSleigh(ac, bus, t, vel) {
+      if (!music.noise) return;
+      const src = ac.createBufferSource();
+      src.buffer = music.noise;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 5000 + Math.random() * 1600;
+      bp.Q.value = 0.9;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(bus);
+      src.start(t);
+      src.stop(t + 0.12);
+    }
+
+    function musicCrash(ac, bus, t, vel) {
+      if (!music.noise) return;
+      const src = ac.createBufferSource();
+      src.buffer = music.noise;
+      const hp = ac.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 3600;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vel, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(bus);
+      src.start(t);
+      src.stop(t + 0.95);
+    }
+
+    function scheduleMusicEvent(event, t, bus) {
+      const ac = music.ac;
+      if (!ac || !bus) return;
+      if (Math.abs(t - ac.currentTime) < 0.001) t = ac.currentTime + 0.001;
+      if (event.kind === 'bell') {
+        musicBell(ac, bus, t, event.midi, 0.40, event.dur);
+      } else if (event.kind === 'kick') {
+        musicKick(ac, bus, t, event.vel);
+      } else if (event.kind === 'snare') {
+        musicSnare(ac, bus, t, event.vel);
+      } else if (event.kind === 'stab') {
+        musicStab(ac, bus, t, event.notes, event.vel, event.dur);
+      } else if (event.kind === 'bass') {
+        musicBass(ac, bus, t, event.midi, event.vel, event.dur);
+      } else if (event.kind === 'sleigh') {
+        musicSleigh(ac, bus, t, event.vel);
+      } else if (event.kind === 'crash') {
+        musicCrash(ac, bus, t, event.vel);
+      }
+    }
+
+    function musicTick() {
+      const session = music.session;
+      const ac = music.ac;
+      if (!session || !ac || ac.state !== 'running') return;
+      const now = ac.currentTime;
+      if (now - session.loopStart > MUSIC_LOOP + 1) {
+        session.loopStart = now + 0.15;
+        session.index = 0;
+      }
+      const horizon = now + 0.9;
+      let guard = 0;
+      while (guard++ < 280) {
+        if (session.index >= MUSIC_EVENTS.length) {
+          session.index = 0;
+          session.loopStart += MUSIC_LOOP;
+        }
+        const event = MUSIC_EVENTS[session.index];
+        const at = session.loopStart + event.t;
+        if (at > horizon) break;
+        if (at > now - 0.08) scheduleMusicEvent(event, at, session.bus);
+        session.index++;
+      }
+    }
+
+    function startMusicSession() {
+      const ac = music.ac;
+      if (!ac || ac.state !== 'running') return;
+      if (music.session) {
+        const old = music.session;
+        clearInterval(old.timer);
+        const oldBus = old.bus;
+        const now = ac.currentTime;
+        try {
+          oldBus.gain.cancelScheduledValues(now);
+          oldBus.gain.setTargetAtTime(0, now, 0.05);
+          setTimeout(() => {
+            try { oldBus.disconnect(); } catch (err) {}
+          }, 500);
+        } catch (err) {}
+      }
+      const bus = ac.createGain();
+      bus.gain.setValueAtTime(0.0001, ac.currentTime);
+      bus.gain.linearRampToValueAtTime(1, ac.currentTime + 0.18);
+      bus.connect(music.master);
+      const session = { bus, loopStart: ac.currentTime + 0.18, index: 0, timer: 0 };
+      music.session = session;
+      session.timer = setInterval(musicTick, 100);
+      musicTick();
+    }
+
+    function tryStartMusic() {
+      ensureMusicGraph();
+      const ac = music.ac;
+      if (!ac) return;
+      if (ac.state === 'running') {
+        if (!music.session) startMusicSession();
+        return;
+      }
+      try {
+        const p = ac.resume();
+        if (p && p.then) {
+          p.then(() => {
+            if (music.ac && music.ac.state === 'running' && !music.session) startMusicSession();
+          }).catch(() => {});
+        }
+      } catch (err) {}
+    }
+
+    function restartMusic() {
+      ensureMusicGraph();
+      const ac = music.ac;
+      if (!ac) return;
+      if (ac.state === 'running') {
+        startMusicSession();
+      } else {
+        tryStartMusic();
+      }
+    }
+
+    function initMusic() {
+      if (isFreeze) return;
+      // 不添加任何音乐按钮：直接尝试播放；若被浏览器自动播放策略拦住，
+      // 任意一次点击 / 触摸 / 按键都会把音乐带起来。
+      const kick = () => { tryStartMusic(); };
+      window.addEventListener('pointerdown', kick, { passive: true });
+      window.addEventListener('touchstart', kick, { passive: true });
+      window.addEventListener('keydown', kick, { passive: true });
+      tryStartMusic();
+    }
+
+    function bindEvents() {
+      replayEl.addEventListener('click', e => {
+        e.stopPropagation();
+        replayNow();
+      });
+      canvas.addEventListener('pointerdown', () => {
+        if (!isFreeze && state.t > TL.replay) replayNow();
+      });
+      window.addEventListener('keydown', e => {
+        if (isFreeze) return;
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          replayNow();
+        }
+      });
+
+      let resizeRaf = 0;
+      window.addEventListener('resize', () => {
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = 0;
+          layout();
+          buildBackgrounds();
+          buildBgStars();
+          if (isFreeze) {
+            resetAll();
+            simulateTo(freezeT);
+            syncUI(state.t);
+            render();
+          }
+        });
+      });
+    }
+
+    function init() {
+      buildNoise();
+      layout();
+      SPRITE = buildSprite();
+      buildBackgrounds();
+      buildBgStars();
+      resetAll();
+    }
+
+    init();
+    bindEvents();
+
+    if (isFreeze) {
+      document.body.classList.add('freeze');
+      resetAll();
+      simulateTo(freezeT);
+      syncUI(state.t);
+      render();
+    } else {
+      lastNow = performance.now();
+      requestAnimationFrame(loop);
+      initMusic();
+    }
+  })();
+  </script>
+</body>
+</html>
