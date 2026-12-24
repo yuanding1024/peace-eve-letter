@@ -918,13 +918,11 @@
        - 两个人物图片按钮都用来播放音乐，各对应一段音频：
          [0] 大头娃娃（信纸左上角） = xm1.mp3
          [1] 蓝色宝宝（下方左侧） = xm.mp3
-       - 三个音频文件都放在 audio/ 目录下（HTML 只有约 140KB，加载很快）；
+       - 两个音频文件都放在 audio/ 目录下（HTML 只有约 120KB，加载很快）；
          想换音频就把对应项改成新文件名，如 ["audio/new1.mp3", "audio/new2.mp3"]
        ======================================================== */
     const MUSIC_URLS = ["audio/xm1.mp3", "audio/xm.mp3"];
 
-    /* 背景音乐（无按钮）：audio/bgm-deck-the-halls.mp3 — Deck the Halls, Concert Band, United States Air Force Band（公有领域） */
-    const BGM_URL = "audio/bgm-deck-the-halls.mp3";
 
     const $ = function (sel, root) { return (root || document).querySelector(sel); };
     const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -1201,71 +1199,6 @@
     })();
 
     /* ========================================================
-       背景音乐：不用按钮；打开信时自动播放（循环），关信时停止
-       音量压低；宝宝头像播短音频时会再自动压低（duck），不盖过人声
-       《Deck the Halls》— Concert Band, United States Air Force Band（公有领域）
-       ======================================================== */
-    const bgm = (function () {
-      const BASE_VOLUME = .6;
-      const DUCK_VOLUME = .15;
-      let audio = null;
-      let ducked = false;
-      let fadeTimer = null;
-
-      function el() {
-        if (!audio) {
-          audio = new Audio(BGM_URL);
-          audio.loop = true;
-          audio.preload = "auto";
-          audio.volume = BASE_VOLUME;
-        }
-        return audio;
-      }
-      function rampTo(target) {
-        const a = el();
-        if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
-        fadeTimer = setInterval(function () {
-          const diff = target - a.volume;
-          if (Math.abs(diff) <= .04) {
-            a.volume = target;
-            clearInterval(fadeTimer);
-            fadeTimer = null;
-            return;
-          }
-          a.volume = Math.max(0, Math.min(1, a.volume + (diff > 0 ? .04 : -.04)));
-        }, 30);
-      }
-      function play() {
-        const a = el();
-        if (!a.paused) return Promise.resolve();
-        try { if (a.ended) a.currentTime = 0; } catch (e) {}
-        return a.play().catch(function () {});
-      }
-      function stop() {
-        if (!audio) { ducked = false; return; }
-        try { audio.pause(); audio.currentTime = 0; } catch (e) {}
-        if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
-        ducked = false;
-        audio.volume = BASE_VOLUME;
-      }
-      function duck(on) {
-        on = !!on;
-        if (ducked === on) return;
-        ducked = on;
-        if (audio) rampTo(ducked ? DUCK_VOLUME : BASE_VOLUME);
-      }
-      function kick() {
-        play();
-        window.removeEventListener("pointerdown", kick);
-        window.removeEventListener("keydown", kick);
-      }
-      play();   /* 浏览器允许自动播放时立即开始；否则等第一次点击 / 按键 */
-      window.addEventListener("pointerdown", kick, { passive: true });
-      window.addEventListener("keydown", kick);
-      return { play: play, stop: stop, duck: duck };
-    })();
-
-    /* ========================================================
        音乐：两个图片按钮各播一段音频（已内嵌，点击播放/暂停）
        - 大头娃娃（信纸左上角）：xm1.mp3
        - 蓝色宝宝（下方左侧）：xm.mp3
@@ -1308,7 +1241,6 @@
               : (on ? "暂停" : "播放") + "音乐：" + NAMES[i]
           );
         }
-        bgm.duck(playing);
       }
 
       async function toggle(i) {
@@ -1401,7 +1333,6 @@
       if (busy || opened) return;
       busy = true;
       opened = true;
-      bgm.play();
       envelope.setAttribute("aria-expanded", "true");
       envelope.classList.add("seal-off");
       burstSeal();
@@ -1419,7 +1350,6 @@
       if (busy || !opened) return;
       busy = true;
       clearTimers();
-      bgm.stop();
       sfx.close();
       letterView.classList.remove("show");
       envelope.classList.remove("letter-up");
